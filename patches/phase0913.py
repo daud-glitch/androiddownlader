@@ -48,7 +48,7 @@ p.write_text(s)
 edit('LibraryPlayerActivity.kt',[('0xFFB5B0FF','0xFF83CAFF')])
 edit('SettingsArchive.kt',[
  ('a.getString("accent") in listOf("Default","Blue","Teal","Purple","Orange")','(a.getString("accent") in listOf("Default","Blue","Teal","Purple","Orange")||a.getString("accent").matches(Regex("#[0-9A-Fa-f]{6}")))'),
- ('"General" to "awake",','"General" to "awake",\n        "Navigation" to "ui_drawer_gestures ui_drawer_filters ui_drawer_batch ui_search ui_browser ui_bottom ui_bottom_browser ui_bottom_files ui_fab",'),
+ ('"General" to "awake",','"General" to "awake",\n        "Navigation" to "ui_drawer_gestures ui_drawer_filters ui_drawer_batch ui_search ui_browser ui_bottom ui_bottom_browser ui_bottom_files ui_fab ui_animation",'),
  ('private val boolKeys=("awake ','private val boolKeys=("ui_drawer_gestures ui_drawer_filters ui_drawer_batch ui_search ui_browser ui_bottom ui_bottom_browser ui_bottom_files ui_fab awake '),
 ])
 edit('PremiumVisuals.kt',[
