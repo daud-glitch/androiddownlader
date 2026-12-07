@@ -51,4 +51,12 @@ edit('SettingsArchive.kt',[
  ('"General" to "awake",','"General" to "awake",\n        "Navigation" to "ui_drawer_gestures ui_drawer_filters ui_drawer_batch ui_search ui_browser ui_bottom ui_bottom_browser ui_bottom_files ui_fab",'),
  ('private val boolKeys=("awake ','private val boolKeys=("ui_drawer_gestures ui_drawer_filters ui_drawer_batch ui_search ui_browser ui_bottom ui_bottom_browser ui_bottom_files ui_fab awake '),
 ])
+edit('PremiumVisuals.kt',[
+ ('Color(0xFF5145CD),Color(0xFF252663)','Color(0xFF1765D6),Color(0xFF0B426F)'),
+ ('Color(0xFFB5B0FF)','Color(0xFF83CAFF)'),
+ ('tween(400),label="progress"','tween(if(ExtraPrefs.bool(androidx.compose.ui.platform.LocalContext.current,"ui_animation",true))400 else 0),label="progress"'),
+])
+app=next(Path('source').rglob('app/build.gradle.kts')).parent
+for resource in (app/'src/main/res').rglob('styles.xml'):
+ resource.write_text(resource.read_text().replace('@drawable/ic_splash_animated','@drawable/dd_brand_icon').replace('@drawable/ic_splash','@drawable/dd_brand_icon'))
 p=next(Path('source').rglob('app/build.gradle.kts'));s=p.read_text().replace('versionCode = 29','versionCode = 30').replace('versionName = "0.9.12"','versionName = "0.9.13"');p.write_text(s)
