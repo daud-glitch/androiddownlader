@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-PKG=tech.ddowloader.tech
+PKG=tech.ddowloader.www
 APK="${1:?Pass the compiled APK path}"
 OUT="${2:-benchmark-results}"
 mkdir -p "$OUT"
