@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['DDownloader_v0.9.0_RC1.zip', '.github/workflows/android-build.yml']
+    paths: ['DDownloader_v0.9.0_RC1.zip', '.github/workflows/android-build.yml', 'patches/**', 'tests/**']
 permissions:
   contents: read
 jobs:
@@ -54,6 +54,8 @@ jobs:
           cp patches/AppearanceOptions.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/AppearanceOptions.kt"
       - name: Apply 1.0 candidate branding
         run: python3 patches/branding100.py
+      - name: Apply v0.9.7 settings navigation
+        run: python3 patches/settings097.py
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
