@@ -80,6 +80,10 @@ jobs:
         run: |
           python3 patches/torrentstorage0910.py
           cp patches/StorageTools.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/StorageTools.kt"
+      - name: Apply v0.9.10.1 torrent completion
+        run: |
+          python3 patches/torrentstorage09101.py
+          cp patches/TorrentFolderDetails.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/TorrentFolderDetails.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
