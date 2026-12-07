@@ -60,6 +60,10 @@ jobs:
         run: |
           python3 patches/download098.py
           cp patches/DownloadInspection.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/DownloadInspection.kt"
+      - name: Apply v0.9.8 completion patch
+        run: |
+          python3 patches/download0981.py
+          cp patches/HttpBudget.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/HttpBudget.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
