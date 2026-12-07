@@ -25,11 +25,10 @@ jobs:
           s = p.read_text()
           assert 'ti.infoHashV1()' in s
           p.write_text(s.replace('ti.infoHashV1()', 'ti.infoHash()'))
-          p = root.parents[5] / 'build.gradle.kts'
           p = next(Path('source').rglob('app/build.gradle.kts'))
           s = p.read_text()
           import re
-          s, n = re.subn(r'(externalNativeBuild\s*\{\s*cmake\s*\{)', r'\1 arguments += listOf("-DANDROID_STL=c++_shared");', s, count=1)
+          s, n = re.subn(r'(defaultConfig\s*\{)', r'\1\n        externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_shared") } }', s, count=1)
           assert n == 1
           p.write_text(s)
           PY
