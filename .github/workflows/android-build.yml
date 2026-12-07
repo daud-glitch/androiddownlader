@@ -32,6 +32,8 @@ jobs:
           assert n == 1
           p.write_text(s)
           PY
+      - name: Apply v0.9.1 interface upgrade
+        run: python3 patches/ui091.py
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
