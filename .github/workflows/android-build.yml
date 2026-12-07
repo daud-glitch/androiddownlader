@@ -48,6 +48,10 @@ jobs:
           cp patches/BrowserOptions.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/BrowserOptions.kt"
       - name: Apply v0.9.5 torrent and library upgrade
         run: python3 patches/torrentfile095.py
+      - name: Apply v0.9.6 appearance upgrade
+        run: |
+          python3 patches/appearance096.py
+          cp patches/AppearanceOptions.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/AppearanceOptions.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
