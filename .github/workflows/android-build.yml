@@ -34,6 +34,10 @@ jobs:
           PY
       - name: Apply v0.9.1 interface upgrade
         run: python3 patches/ui091.py
+      - name: Apply v0.9.2 settings upgrade
+        run: |
+          python3 patches/settings092.py
+          cp patches/ExtraPrefs.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/ExtraPrefs.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
