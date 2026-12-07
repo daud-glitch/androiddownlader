@@ -34,5 +34,6 @@ internal object UiPrefs{
             Switch(v,{v=it;ExtraPrefs.put(c,"ui_"+k,it);UiPrefs.version.value++})
         }
     }
+    ExtraToggle("Animate progress rings","ui_animation",true)
     Text("Downloads and Settings remain available in bottom navigation. Add URL remains in the main menu.",style=MaterialTheme.typography.bodySmall)
 }
