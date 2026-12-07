@@ -102,6 +102,8 @@ jobs:
           cp patches/UiOptions.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/UiOptions.kt"
       - name: Apply v0.9.13.1 adaptive layout
         run: python3 patches/phase09131.py
+      - name: Apply original logo resources
+        run: python3 patches/original_brand.py
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
