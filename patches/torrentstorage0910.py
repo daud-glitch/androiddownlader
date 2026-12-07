@@ -21,7 +21,7 @@ edit('TorrentService.kt',[
                 if(!s.isFinished())seededSince=0L
                 '''),
  ('t.ratio<=0||ratio>=t.ratio','t.ratio<=0||ratio>=t.ratio||(seedMinutes>0&&seededSince>0&&android.os.SystemClock.elapsedRealtime()-seededSince>=seedMinutes*60000L)'),
- ('val handle=h?:error("Torrent not added");handle.resume()','val handle=h?:error("Torrent not added");handle.setMaxConnections(ExtraPrefs.int(this,"torrent_peers",50,5,200));handle.resume()'),
+ ('val handle=h?:error("Torrent not added");handle.resume()','val handle=h?:error("Torrent not added");sm.maxConnections(ExtraPrefs.int(this,"torrent_peers",50,5,200));handle.resume()'),
 ])
 edit('TorrentPanel.kt',[
  ('if(t.state in listOf("Active","Preparing"))TextButton','''if(t.state=="Active"){
