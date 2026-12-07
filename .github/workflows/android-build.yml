@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['DDownloader_v0.9.0_RC1.zip']
+    paths: ['DDownloader_v0.9.0_RC1.zip', '.github/workflows/android-build.yml']
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.0.12077973' 'cmake;3.22.1'
       - uses: gradle/actions/setup-gradle@v4
         with:
