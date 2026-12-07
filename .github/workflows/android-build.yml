@@ -84,6 +84,10 @@ jobs:
         run: |
           python3 patches/torrentstorage09101.py
           cp patches/TorrentFolderDetails.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/TorrentFolderDetails.kt"
+      - name: Apply v0.9.11 notification scheduler player upgrade
+        run: |
+          python3 patches/phase0911.py
+          cp patches/PlayerScheduleAlerts.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/PlayerScheduleAlerts.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
