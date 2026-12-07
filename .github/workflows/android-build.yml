@@ -28,7 +28,7 @@ jobs:
           p = next(Path('source').rglob('app/build.gradle.kts'))
           s = p.read_text()
           import re
-          s, n = re.subn(r'(defaultConfig\s*\{)', r'\1\n        externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_shared") } }', s, count=1)
+          s, n = re.subn(r'(defaultConfig\s*\{)', r'\1\n        externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_shared") } };\n        ', s, count=1)
           assert n == 1
           p.write_text(s)
           PY
