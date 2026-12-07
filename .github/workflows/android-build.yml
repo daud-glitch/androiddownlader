@@ -42,6 +42,10 @@ jobs:
         run: |
           python3 patches/editor093.py
           cp patches/AdvancedDownloadEditor.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/AdvancedDownloadEditor.kt"
+      - name: Apply v0.9.4 browser upgrade
+        run: |
+          python3 patches/browser094.py
+          cp patches/BrowserOptions.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/BrowserOptions.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
