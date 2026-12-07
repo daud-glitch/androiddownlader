@@ -92,6 +92,10 @@ jobs:
         run: |
           python3 patches/phase09111.py
           cp patches/TransferActions.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/TransferActions.kt"
+      - name: Apply v0.9.12 backup and privacy upgrade
+        run: |
+          python3 patches/phase0912.py
+          cp patches/SettingsArchive.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/SettingsArchive.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
