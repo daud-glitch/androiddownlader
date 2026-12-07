@@ -17,3 +17,10 @@ Do not mark production ready on compilation alone.
 - Stable release signing with private key held outside repository; never commit secrets.
 - Verify icon and author attribution on launcher, toolbar, drawer and About.
 - Only publish final version 1.0 when gates pass.
+
+## v0.9.8.2 acceptance tests
+- Use tests/http_fixture.py on a controlled host. For HTTPS checkpoint tests use a trusted HTTPS test endpoint serving the same fixture; the plain HTTP fixture alone cannot validate HTTPS identity recovery.
+- Verify 403 expired link handling; replace with fresh token on same resource, confirm unchanged ETag and layout permit resuming. Change fixture version and verify old parts are discarded.
+- Select a permitted destination, complete a download, verify exported and local SHA-256. Revoke folder access and verify local file is retained and error displayed.
+- Interrupt network during segmented transfer, reconnect, confirm complete hash and no duplicate bytes; test Wi-Fi-only, metered budget, charging, priorities and retry timing.
+- These are acceptance procedures, not completed device tests.
