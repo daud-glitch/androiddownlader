@@ -12,6 +12,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: unzip -q DDownloader_v0.9.0_RC1.zip -d source
+      - name: Apply Kotlin compatibility fixes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root = next(Path('source').rglob('OfflineMedia.kt')).parent
+          p = root / 'OfflineMedia.kt'
+          s = p.read_text()
+          s = s.replace('import androidx.media3.exoplayer.offline.*', 'import androidx.media3.exoplayer.offline.*\nimport androidx.media3.exoplayer.offline.DownloadManager')
+          p.write_text(s)
+          p = root / 'TorrentService.kt'
+          s = p.read_text()
+          assert 'ti.infoHashV1()' in s
+          p.write_text(s.replace('ti.infoHashV1()', 'ti.infoHash()'))
+          PY
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
