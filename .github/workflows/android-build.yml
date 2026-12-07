@@ -68,6 +68,10 @@ jobs:
         run: |
           python3 patches/download0982.py
           cp patches/DestinationPrefs.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/DestinationPrefs.kt"
+      - name: Apply v0.9.9 browser and media upgrade
+        run: |
+          python3 patches/browser099.py
+          cp patches/BrowserExtended.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/BrowserExtended.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
