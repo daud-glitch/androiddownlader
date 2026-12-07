@@ -36,3 +36,8 @@ tree.write(manifest,encoding='unicode',xml_declaration=True)
 p=app/'build.gradle.kts'
 s=p.read_text().replace('versionCode = 17','versionCode = 18').replace('versionName = "0.9.6"','versionName = "1.0-rc1"')
 p.write_text(s)
+
+# Public Android identity; keep Kotlin namespace unchanged for compatibility.
+s=p.read_text()
+assert 'applicationId = "com.ddownloader.app"' in s
+p.write_text(s.replace('applicationId = "com.ddownloader.app"', 'applicationId = "tech.ddowloader.tech"'))
