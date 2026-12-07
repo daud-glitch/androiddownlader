@@ -104,6 +104,8 @@ jobs:
         run: python3 patches/phase09131.py
       - name: Apply original logo resources
         run: python3 patches/original_brand.py
+      - name: Apply v0.9.14 performance changes
+        run: python3 patches/performance0914.py
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
