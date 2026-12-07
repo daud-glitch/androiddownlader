@@ -64,6 +64,10 @@ jobs:
         run: |
           python3 patches/download0981.py
           cp patches/HttpBudget.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/HttpBudget.kt"
+      - name: Apply v0.9.8.2 destination and recovery
+        run: |
+          python3 patches/download0982.py
+          cp patches/DestinationPrefs.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/DestinationPrefs.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
