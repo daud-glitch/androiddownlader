@@ -56,6 +56,10 @@ jobs:
         run: python3 patches/branding100.py
       - name: Apply v0.9.7 settings navigation
         run: python3 patches/settings097.py
+      - name: Apply v0.9.8 download upgrade
+        run: |
+          python3 patches/download098.py
+          cp patches/DownloadInspection.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/DownloadInspection.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
