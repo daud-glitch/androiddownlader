@@ -41,12 +41,13 @@ s=s.replace('if(!valid)Text("Enter a valid link and valid transfer options.",col
 s=s.replace('SettingsSlider("Connections","Parallel connections for this transfer.",connections,1,32){connections=it}','PresetNumber026("Connections","connections",connections,defaults.connections,1,32){connections=it}')
 p.write_text(s)
 p=root/'MainActivity.kt';s=p.read_text()
-# Existing lazy browser state and selected tab are reused.
-import re
-m=re.search(r'AdvancedDownloadEditor\(([^\n]*?)\)\s*\{',s)
-assert m, 'Editor call not found'
-args=m.group(1)
-s=s[:m.start(1)]+args+',onOpenPage={url->addMode=null;page=Page.Browser;val b=browserHolder.value;b.active?.let{b.navigate(it,url)}}'+s[m.end(1):]
+# Inject callback as first argument, retaining existing named and positional arguments.
+a='AdvancedDownloadEditor('
+assert s.count(a)==1
+s=s.replace(a,a+'{url->addMode=null;page=Page.Browser;val b=browserHolder.value;b.active?.let{b.navigate(it,url)}},',1)
+p2=root/'AdvancedDownloadEditor.kt';t=p2.read_text()
+t=t.replace('AdvancedDownloadEditor(mode:String','AdvancedDownloadEditor(onOpenPage:(String)->Unit,mode:String',1).replace('onDismiss:()->Unit,onOpenPage:(String)->Unit,','onDismiss:()->Unit,',1)
+p2.write_text(t)
 p.write_text(s)
 p=next(Path('source').rglob('app/build.gradle.kts'));s=p.read_text();assert 'versionCode = 53' in s;p.write_text(s.replace('versionCode = 53','versionCode = 54').replace('versionName = "0.9.29"','versionName = "0.9.29.1"'))
 test=p.parent/'src/test/java/com/ddownloader/app/Link0291Test.kt'
