@@ -118,6 +118,10 @@ jobs:
         run: |
           python3 patches/phase09152.py
           cp patches/SmartLinks.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/SmartLinks.kt"
+      - name: Apply v0.9.15.3 premium download cards
+        run: |
+          python3 patches/phase09153.py
+          cp patches/PremiumCardActions.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/PremiumCardActions.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
