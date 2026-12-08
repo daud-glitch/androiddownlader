@@ -172,6 +172,10 @@ jobs:
         run: |
           python3 patches/phase0926.py
           cp patches/SettingsUX026.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/SettingsUX026.kt"
+      - name: Apply v0.9.27 intelligent settings
+        run: |
+          python3 patches/phase0927.py
+          cp patches/SettingsUX027.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/SettingsUX027.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
