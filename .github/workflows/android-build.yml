@@ -196,6 +196,10 @@ jobs:
           cp patches/SettingsMenu031.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/SettingsMenu031.kt"
       - name: Apply v0.9.30.2 startup splash
         run: python3 patches/phase09302.py
+      - name: Apply v0.9.30.3 startup and drawer fixes
+        run: |
+          python3 patches/phase09303.py
+          cp patches/Startup032.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Startup032.kt"
       - name: Verify controlled HTTP fixture
         run: python3 tests/test_http_fixture.py
       - uses: actions/setup-java@v5
