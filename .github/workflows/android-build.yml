@@ -130,6 +130,8 @@ jobs:
         run: |
           python3 patches/phase09155.py
           cp patches/PremiumSettings.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/PremiumSettings.kt"
+      - name: Apply v0.9.15.6 performance optimization
+        run: python3 patches/phase09156.py
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
