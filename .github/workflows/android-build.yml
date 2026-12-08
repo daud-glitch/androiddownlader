@@ -140,6 +140,10 @@ jobs:
           cp patches/Dashboard017.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Dashboard017.kt"
       - name: Apply v0.9.18 smart download bottom sheet
         run: python3 patches/phase0918.py
+      - name: Apply v0.9.19 advanced appearance
+        run: |
+          python3 patches/phase0919.py
+          cp patches/AdvancedStyle019.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/AdvancedStyle019.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
