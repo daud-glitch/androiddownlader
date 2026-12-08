@@ -160,6 +160,10 @@ jobs:
         run: |
           python3 patches/phase0923.py
           cp patches/Performance023.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Performance023.kt"
+      - name: Apply v0.9.24 widgets and notifications
+        run: |
+          python3 patches/phase0924.py
+          cp patches/WidgetNotification024.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/WidgetNotification024.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
