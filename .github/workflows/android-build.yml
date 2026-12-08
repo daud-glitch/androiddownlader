@@ -132,6 +132,8 @@ jobs:
           cp patches/PremiumSettings.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/PremiumSettings.kt"
       - name: Apply v0.9.15.6 performance optimization
         run: python3 patches/phase09156.py
+      - name: Apply v0.9.16 regression tests
+        run: python3 patches/phase0916.py
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -148,6 +150,13 @@ jobs:
       - run: |
           cd "$(dirname "$(find source -name settings.gradle.kts -print -quit)")"
           gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest --stacktrace
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-test-reports
+          path: source/**/app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: DDownloader-debug
