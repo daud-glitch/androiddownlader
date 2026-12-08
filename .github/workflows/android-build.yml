@@ -176,6 +176,10 @@ jobs:
         run: |
           python3 patches/phase0927.py
           cp patches/SettingsUX027.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/SettingsUX027.kt"
+      - name: Apply v0.9.28 interaction polish
+        run: |
+          python3 patches/phase0928.py
+          cp patches/Polish028.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Polish028.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
