@@ -184,6 +184,8 @@ jobs:
         run: python3 patches/phase0929.py
       - name: Apply v0.9.29.1 link and filename fixes
         run: python3 patches/phase09291.py
+      - name: Apply v0.9.29.2 compact download editor
+        run: python3 patches/phase09292.py
       - name: Verify controlled HTTP fixture
         run: python3 tests/test_http_fixture.py
       - uses: actions/setup-java@v5
