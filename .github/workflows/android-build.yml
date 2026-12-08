@@ -122,6 +122,10 @@ jobs:
         run: |
           python3 patches/phase09153.py
           cp patches/PremiumCardActions.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/PremiumCardActions.kt"
+      - name: Apply v0.9.15.4 premium navigation drawer
+        run: |
+          python3 patches/phase09154.py
+          cp patches/PremiumDrawer.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/PremiumDrawer.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
