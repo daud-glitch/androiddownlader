@@ -186,6 +186,10 @@ jobs:
         run: python3 patches/phase09291.py
       - name: Apply v0.9.29.2 compact download editor
         run: python3 patches/phase09292.py
+      - name: Apply v0.9.30 classic interface
+        run: |
+          python3 patches/phase0930.py
+          cp patches/Classic030.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Classic030.kt"
       - name: Verify controlled HTTP fixture
         run: python3 tests/test_http_fixture.py
       - uses: actions/setup-java@v5
