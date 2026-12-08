@@ -182,6 +182,8 @@ jobs:
           cp patches/Polish028.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Polish028.kt"
       - name: Apply v0.9.29 release hardening
         run: python3 patches/phase0929.py
+      - name: Apply v0.9.29.1 link and filename fixes
+        run: python3 patches/phase09291.py
       - name: Verify controlled HTTP fixture
         run: python3 tests/test_http_fixture.py
       - uses: actions/setup-java@v5
