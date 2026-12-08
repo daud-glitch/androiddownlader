@@ -13,7 +13,7 @@ s=s.replace(a,'''                DropdownMenuItem(text={Text("Find downloadable 
                     menu=false;smartOpen=true;smartBusy=true;smartResults=emptyList()
                     val view=tab.view
                     if(view==null){smartBusy=false}else{SmartLinks.scan(view){links->smartResults=links;smartBusy=false}}
-                }),
+                })
 '''+a,1)
 a='    if(siteOptions){'
 assert a in s
