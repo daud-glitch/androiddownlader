@@ -152,6 +152,10 @@ jobs:
         run: |
           python3 patches/phase0921.py
           cp patches/Library021.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Library021.kt"
+      - name: Apply v0.9.22 gesture and bulk actions
+        run: |
+          python3 patches/phase0922.py
+          cp patches/Bulk022.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Bulk022.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
