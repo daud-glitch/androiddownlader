@@ -57,7 +57,7 @@ part=s[start:end]
 # find final TopAppBar closing before end
 k=part.rfind('})')
 assert k>=0
-part=part[:k]+'}, colors=TopAppBarDefaults.topAppBarColors(containerColor=ClassicPurple,titleContentColor=Color.White,navigationIconContentColor=Color.White,actionIconContentColor=Color.White))'+part[k+2:]
+part=part[:k]+'}, colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.surface,titleContentColor=MaterialTheme.colorScheme.onSurface,navigationIconContentColor=MaterialTheme.colorScheme.onSurfaceVariant,actionIconContentColor=MaterialTheme.colorScheme.onSurfaceVariant))'+part[k+2:]
 s=s[:start]+part+s[end:]
 i=s.index('@Composable private fun DownloadsScreen(');j=s.index('@Composable private fun SettingsScreen(',i)
 part=s[i:j]
@@ -74,7 +74,7 @@ part=sig+'''
     val filtered=when(order){"Name"->matches.sortedBy{it.name.lowercase()};"Size"->matches.sortedByDescending{it.total};"Progress"->matches.sortedByDescending{VisualRules.fraction(it.bytes,it.total)};else->matches}
     androidx.activity.compose.BackHandler(enabled=selection.isNotEmpty()||selecting){selection=emptySet();selecting=false}
     Column(modifier){
-        ScrollableTabRow(selectedTabIndex=selected.coerceIn(0,7),edgePadding=0.dp,containerColor=ClassicPurple,contentColor=Color.White){
+        ScrollableTabRow(selectedTabIndex=selected.coerceIn(0,7),edgePadding=0.dp,containerColor=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.onSurface){
             labels.forEachIndexed{index,label->
                 val count=when(index){0->tasks.size;6->null;7->tasks.count{ClassicRules.scheduled(it)};else->tasks.count{it.state==states[index]}}
                 Tab(selected=selected==index,onClick={onSelect(index)},text={Text(label+(count?.let{" ($it)"}?:""),maxLines=1,style=MaterialTheme.typography.labelMedium)})
@@ -100,10 +100,8 @@ part=sig+'''
 }
 '''
 s=s[:i]+part+s[j:]
-# New installs default to reference light theme; existing preferences preserved.
-s=s.replace('theme: String = "Dark"','theme: String = "Light"').replace('it[themeKey] ?: "Dark"','it[themeKey] ?: "Light"')
+# Preserve existing theme and startup defaults.
 p.write_text(s)
 p=root/'PremiumDrawer.kt';s=p.read_text().replace('ColorTile(icon,color,32)','Icon(icon,null,tint=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(24.dp))').replace('RoundedCornerShape(12.dp)','RoundedCornerShape(4.dp)').replace('vertical=14.dp','vertical=8.dp').replace('Modifier.size(48.dp)','Modifier.size(36.dp)');p.write_text(s)
 p=root/'CompactPremium.kt';s=p.read_text().replace('val mono=LocalStyle019.current.monochrome','val mono=true');p.write_text(s)
-p=root/'AppearanceOptions.kt';s=p.read_text().replace('Color(0xFF83CAFF) else Color(0xFF1765D6)','Color(0xFFD0BCFF) else Color(0xFF56339D)').replace('Color(0xFFE2EDFA)','Color(0xFFE8DEF8)').replace('Color(0xFFEDF3FA)','Color(0xFFF3F0F6)').replace('Color(0xFFF0F5FC)','Color(0xFFF5F3F6)');p.write_text(s)
 p=next(Path('source').rglob('app/build.gradle.kts'));s=p.read_text();assert 'versionCode = 55' in s;p.write_text(s.replace('versionCode = 55','versionCode = 56').replace('versionName = "0.9.29.2"','versionName = "0.9.30"'))
