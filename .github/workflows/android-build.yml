@@ -134,6 +134,10 @@ jobs:
         run: python3 patches/phase09156.py
       - name: Apply v0.9.16 regression tests
         run: python3 patches/phase0916.py
+      - name: Apply v0.9.17 adaptive dashboard
+        run: |
+          python3 patches/phase0917.py
+          cp patches/Dashboard017.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Dashboard017.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
