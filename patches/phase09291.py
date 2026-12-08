@@ -23,7 +23,7 @@ s=s[:i]+'''    private val pages=setOf("html","htm","php","asp","aspx","jsp","cg
             tail.lowercase() in setOf("download","getfile","attachment") ||
             u.rawQuery.orEmpty().split('&').any{it.substringBefore('=').lowercase() in setOf("file","filename","download","attachment")}
     }'''+s[j:]
-s=s.replace('u.path.orEmpty().substringAfterLast(\\'.\\',"").lowercase() in formats','plausible(u)')
+s=s.replace("""u.path.orEmpty().substringAfterLast('.',"").lowercase() in formats""",'plausible(u)')
 p.write_text(s)
 # Explicit webpage handoff; no guessing CDN URLs or bypassing website restrictions.
 p=root/'AdvancedDownloadEditor.kt';s=p.read_text()
@@ -43,7 +43,7 @@ p.write_text(s)
 p=root/'MainActivity.kt';s=p.read_text()
 # Existing lazy browser state and selected tab are reused.
 import re
-m=re.search(r'AdvancedDownloadEditor\(([^\\n]*?)\)\s*\{',s)
+m=re.search(r'AdvancedDownloadEditor\(([^\n]*?)\)\s*\{',s)
 assert m, 'Editor call not found'
 args=m.group(1)
 s=s[:m.start(1)]+args+',onOpenPage={url->addMode=null;page=Page.Browser;val b=browserHolder.value;b.active?.let{b.navigate(it,url)}}'+s[m.end(1):]
