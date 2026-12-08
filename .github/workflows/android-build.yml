@@ -110,6 +110,10 @@ jobs:
         run: |
           python3 patches/phase0915.py
           cp patches/CompactPremium.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/CompactPremium.kt"
+      - name: Apply v0.9.15.1 response detection
+        run: |
+          python3 patches/phase09151.py
+          cp patches/ResponseIdentity.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/ResponseIdentity.kt"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
