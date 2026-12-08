@@ -29,7 +29,7 @@ s=s.replace(a,a+'''
 ''',1)
 a='ModalDrawerSheet(modifier=Modifier.widthIn(max=320.dp),drawerContainerColor=MaterialTheme.colorScheme.surface)'
 assert a in s
-s=s.replace(a,'''ModalDrawerSheet(modifier=Modifier.requiredWidth((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * if(drawerExpanded)1f else 0.5f).dp).fillMaxHeight(),drawerContainerColor=MaterialTheme.colorScheme.surface,drawerShape=RoundedCornerShape(0.dp))''',1)
+s=s.replace(a,'''ModalDrawerSheet(modifier=Modifier.requiredWidth((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * if(drawerExpanded)1f else 0.7f).dp).fillMaxHeight(),drawerContainerColor=MaterialTheme.colorScheme.surface,drawerShape=RoundedCornerShape(0.dp))''',1)
 a='                    DrawerBrand()'
 assert a in s
 s=s.replace(a,'''                    Row(Modifier.fillMaxWidth().padding(horizontal=2.dp),verticalAlignment=Alignment.CenterVertically){
@@ -48,4 +48,4 @@ s=s.replace(a,'''        LaunchedEffect(drawer.currentValue,drawer.targetValue){
 '''+a,1)
 p.write_text(s)
 p=root/'PremiumDrawer.kt';s=p.read_text().replace('horizontalArrangement=Arrangement.spacedBy(12.dp)){\n            Icon(icon','horizontalArrangement=Arrangement.spacedBy(6.dp)){\n            Icon(icon',1).replace('Text(title,modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium','Text(title,modifier=Modifier.weight(1f),maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium',1);p.write_text(s)
-p=next(Path('source').rglob('app/build.gradle.kts'));s=p.read_text();assert 'versionCode = 58' in s;p.write_text(s.replace('versionCode = 58','versionCode = 59').replace('versionName = "0.9.30.2"','versionName = "0.9.30.3"'))
+p=next(Path('source').rglob('app/build.gradle.kts'));s=p.read_text();assert 'versionCode = 58' in s;p.write_text(s.replace('versionCode = 58','versionCode = 60').replace('versionName = "0.9.30.2"','versionName = "0.9.30.4"'))
