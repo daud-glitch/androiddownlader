@@ -8,7 +8,8 @@ i=s.index('@Composable internal fun SettingChoice(');j=s.index('@Composable inte
 s=s[:i]+'''@Composable internal fun SettingChoice(label:String,selected:String,options:List<String>,onSelect:(String)->Unit){
     var open by remember{mutableStateOf(false)}
     BoxWithConstraints(Modifier.fillMaxWidth()){
-        val stack=PolishRules028.stacked(maxWidth.value.toInt(),androidx.compose.ui.platform.LocalDensity.current.fontScale)
+        val availableWidth=maxWidth
+        val stack=PolishRules028.stacked(availableWidth.value.toInt(),androidx.compose.ui.platform.LocalDensity.current.fontScale)
         val chooser:@Composable ()->Unit={
             Box{
                 OutlinedButton(onClick={open=true},modifier=Modifier.heightIn(min=48.dp).semantics{contentDescription=label+": "+selected}){
@@ -23,7 +24,7 @@ s=s[:i]+'''@Composable internal fun SettingChoice(label:String,selected:String,o
         if(stack)Column(verticalArrangement=Arrangement.spacedBy(4.dp)){Text(label,style=MaterialTheme.typography.bodyMedium);chooser()}
         else Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
-            Box(Modifier.widthIn(max=maxWidth*0.58f)){chooser()}
+            Box(Modifier.widthIn(max=availableWidth*0.58f)){chooser()}
         }
     }
 }
