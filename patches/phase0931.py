@@ -10,8 +10,7 @@ s=s[:i]+'''                    PremiumDrawerRow("Remote Connect",Icons.Default.L
 '''+s[i:]
 a='        ModalNavigationDrawer(drawerState = drawer,'
 assert a in s
-s=s.replace(a,'''        if(remoteOpen){RemoteConnect031{remoteOpen=false}}else
-'''+a,1)
+s=s.replace(a,'''        if(remoteOpen){RemoteConnect031{remoteOpen=false}}else '''+a.lstrip(),1)
 p.write_text(s)
 p=next(Path('source').rglob('app/build.gradle.kts'));s=p.read_text()
 assert 'versionCode = 60' in s
