@@ -1,0 +1,179 @@
+package com.ddownloader.app
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import org.json.JSONArray
+import java.net.URL
+import java.security.MessageDigest
+import java.security.cert.X509Certificate
+import javax.net.ssl.*
+
+private class Remote031(val base: String, val pin: String, val token: String = "") {
+    init {
+        val u=URL(base)
+        require(u.protocol=="https" && u.userInfo==null && u.path.isEmpty() && u.query==null && u.ref==null)
+        val p=u.host.split(".").map { it.toIntOrNull() ?: -1 }
+        require(p.size==4 && p.all{it in 0..255} && (p[0]==10 || p[0]==192&&p[1]==168 || p[0]==172&&p[1] in 16..31)) {"Enter a private IPv4 HTTPS address"}
+        require(pin.matches(Regex("[0-9a-f]{64}"))) {"Enter the PC certificate SHA-256 fingerprint"}
+    }
+    private val trust=object:X509TrustManager{
+        override fun getAcceptedIssuers():Array<X509Certificate> = emptyArray()
+        override fun checkClientTrusted(chain:Array<X509Certificate>,authType:String){throw java.security.cert.CertificateException("Client certificates unsupported")}
+        override fun checkServerTrusted(chain:Array<X509Certificate>,authType:String){
+            val cert=chain.firstOrNull() ?: throw java.security.cert.CertificateException("Missing certificate")
+            cert.checkValidity()
+            val actual=MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString(""){"%02x".format(it.toInt() and 255)}
+            if(!MessageDigest.isEqual(actual.toByteArray(),pin.toByteArray()))throw java.security.cert.CertificateException("PC certificate fingerprint mismatch")
+        }
+    }
+    private val tls=SSLContext.getInstance("TLS").apply{init(null,arrayOf<javax.net.ssl.TrustManager>(trust),null)}
+    private fun connection(path:String):HttpsURLConnection {
+        require(path.startsWith("/api/")||path.startsWith("/get/"))
+        require(!path.contains('\\')&&!path.contains('#'))
+        val u=URL(base+path)
+        require(u.host==URL(base).host && u.port==URL(base).port)
+        return (u.openConnection(java.net.Proxy.NO_PROXY) as HttpsURLConnection).apply{
+            sslSocketFactory=tls.socketFactory
+            // The user-verified exact certificate pin is the identity; never trust arbitrary certificates.
+            hostnameVerifier=HostnameVerifier{host,_->host==URL(base).host}
+            instanceFollowRedirects=false
+            connectTimeout=8000;readTimeout=15000
+            if(token.isNotEmpty())setRequestProperty("Authorization","Bearer "+token)
+        }
+    }
+    fun api(path:String, body:JSONObject?=null):JSONObject{
+        val c=connection("/api/"+path)
+        try{
+            if(body!=null){c.requestMethod="POST";c.doOutput=true;c.setRequestProperty("Content-Type","application/json");c.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}}
+            val code=c.responseCode
+            if(code !in 200..299)throw java.io.IOException("PC returned HTTP $code")
+            if(code==204)return JSONObject()
+            val bytes=c.inputStream.use{input->val out=java.io.ByteArrayOutputStream();val buf=ByteArray(8192);while(true){val n=input.read(buf);if(n<0)break;require(out.size()+n<=16*1024*1024);out.write(buf,0,n)};out.toByteArray()}
+            return JSONObject(String(bytes,Charsets.UTF_8)).also{if(it.has("error"))throw java.io.IOException("PC rejected the request")}
+        }finally{c.disconnect()}
+    }
+    fun save(context:Context,path:String,uri:Uri,size:Long){
+        require(path.startsWith("/get/")&&size>=0)
+        val c=connection(path)
+        try{
+            require(c.responseCode==200){"File unavailable"}
+            val output=context.contentResolver.openOutputStream(uri,"w")?:throw java.io.IOException("Cannot open destination")
+            output.use{out->c.inputStream.use{input->val buf=ByteArray(65536);var count=0L;while(true){val n=input.read(buf);if(n<0)break;count+=n;require(count<=size){"File size changed"};out.write(buf,0,n)};require(count==size){"Incomplete file"}}}
+        }finally{c.disconnect()}
+    }
+}
+
+private object RemoteSession031 {
+    // In-memory only: no bearer tokens in preferences, backups or logs.
+    var client by mutableStateOf<Remote031?>(null)
+}
+private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else (0 until length()).mapNotNull{optJSONObject(it)}
+
+@Composable fun RemoteConnect031(onClose:()->Unit){
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var base by remember{mutableStateOf("https://")}
+    var fingerprint by remember{mutableStateOf("")}
+    var code by remember{mutableStateOf("")}
+    var link by remember{mutableStateOf("")}
+    var status by remember{mutableStateOf("")}
+    var busy by remember{mutableStateOf(false)}
+    var data by remember{mutableStateOf(JSONObject())}
+    var offered by remember{mutableStateOf<JSONObject?>(null)}
+    val client=RemoteSession031.client
+    fun run(block:()->Unit){
+        if(busy)return
+        busy=true;status=""
+        scope.launch{
+            try{withContext(Dispatchers.IO){block()};status="Done"}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){status="Request failed: "+(e.message?:"Connection unavailable").take(160)}
+            finally{busy=false}
+        }
+    }
+    val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
+        val offer=offered;offered=null
+        if(uri!=null&&offer!=null&&client!=null)run{
+            try{client.save(context,offer.getString("url"),uri,offer.getLong("size"))}
+            catch(e:Exception){runCatching{context.contentResolver.delete(uri,null,null)};throw e}
+            client.api("sent/done",JSONObject().put("id",offer.getString("id")))
+        }
+    }
+    LaunchedEffect(client){
+        while(client!=null){
+            if(!busy)try{data=withContext(Dispatchers.IO){client.api("list")}}catch(e:CancellationException){throw e}catch(e:Exception){status="PC unavailable or pairing revoked. Refresh or disconnect."}
+            delay(2500)
+        }
+    }
+    androidx.activity.compose.BackHandler{onClose()}
+    Surface(Modifier.fillMaxSize()){
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Row(Modifier.fillMaxWidth()){Text("Remote Connect",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);TextButton(onClick=onClose){Text("Close")}}
+            Text("Connect to your own PC on the same private Wi-Fi network.")
+            if(client==null){
+                Text("On PC: Options > Remote > Pair a device. Copy its HTTPS address and SHA-256 certificate fingerprint.")
+                OutlinedTextField(base,{base=it},label={Text("PC HTTPS address")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(fingerprint,{fingerprint=it},label={Text("SHA-256 fingerprint")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(code,{code=it},label={Text("8-digit pairing code")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth())
+                Button(enabled=!busy,onClick={
+                    val address=base.trim().trimEnd('/')
+                    val pin=fingerprint.filterNot{it==':'||it.isWhitespace()}.lowercase()
+                    val pairing=code.filterNot{it.isWhitespace()}
+                    run{
+                        require(pairing.matches(Regex("[0-9]{8}"))){"Enter eight digits"}
+                        val r=Remote031(address,pin)
+                        val token=r.api("pair",JSONObject().put("code",pairing).put("name","DDownloader Android")).getString("token")
+                        withContextMain031{RemoteSession031.client=Remote031(address,pin,token);code=""}
+                    }
+                }){Text("Pair PC")}
+            }else{
+                Text("Connected device: "+client.base)
+                Row{
+                    TextButton(enabled=!busy,onClick={run{val d=client.api("list");withContextMain031{data=d}}}){Text("Refresh")}
+                    TextButton(enabled=!busy,onClick={run{client.api("forget",JSONObject());withContextMain031{RemoteSession031.client=null;data=JSONObject()}}}){Text("Unpair")}
+                    TextButton(enabled=!busy,onClick={RemoteSession031.client=null;data=JSONObject();status="Disconnected locally. Remove device on PC to revoke access."}){Text("Disconnect")}
+                }
+                OutlinedTextField(link,{link=it},label={Text("Download URL for PC")},modifier=Modifier.fillMaxWidth())
+                Button(enabled=!busy&&link.isNotBlank(),onClick={val url=link.trim();run{val u=URL(url);require(u.protocol=="https"||u.protocol=="http");val result=client.api("add",JSONObject().put("url",url).put("start",true));require(!result.optBoolean("video")){"Choose video options on PC"};withContextMain031{link=""}}}){Text("Send link to PC")}
+                HorizontalDivider()
+                Text("PC downloads",style=MaterialTheme.typography.titleMedium)
+                val downloads=data.optJSONArray("downloads").rows()
+                if(downloads.isEmpty())Text("No downloads loaded")
+                downloads.forEach{x->
+                    val state=x.optString("status")
+                    val size=x.optLong("size")
+                    val done=x.optLong("downloaded")
+                    val progress=if(size>0)(done.toDouble()/size).toFloat().coerceIn(0f,1f) else if(state=="Complete")1f else 0f
+                    Text(x.optString("file"))
+                    LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth())
+                    Text("$state · "+(progress*100).toInt()+"% · "+done+" bytes")
+                    if(state!="Complete")TextButton(enabled=!busy,onClick={run{client.api("act",JSONObject().put("action",if(state=="Downloading")"pause" else "start").put("ids",JSONArray().put(x.getLong("id"))))}}){Text(if(state=="Downloading")"Pause" else "Start")}
+                    HorizontalDivider()
+                }
+                Text("Files sent from PC",style=MaterialTheme.typography.titleMedium)
+                val files=data.optJSONArray("sent").rows()
+                if(files.isEmpty())Text("On PC, choose Send to > Phone.")
+                files.forEach{x->
+                    Text(x.optString("name")+" · "+x.optLong("size")+" bytes")
+                    Button(enabled=!busy&&offered==null,onClick={offered=x;save.launch(x.optString("name","file").substringAfterLast('/').substringAfterLast('\\'))}){Text("Save file")}
+                }
+            }
+            if(busy)CircularProgressIndicator()
+            if(status.isNotBlank())Text(status)
+        }
+    }
+}
+private fun withContextMain031(block:()->Unit){android.os.Handler(android.os.Looper.getMainLooper()).post(block)}
