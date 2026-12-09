@@ -1,6 +1,11 @@
 name: DDownloader APK build
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Build signed public release
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['DDownloader_v0.9.0_RC1.zip', '.github/workflows/android-build.yml', 'patches/**', 'tests/**']
@@ -218,6 +223,50 @@ jobs:
       - run: |
           cd "$(dirname "$(find source -name settings.gradle.kts -print -quit)")"
           gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --stacktrace
+      - name: Build and sign public release
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        env:
+          KEYSTORE_B64: ${{ secrets.DD_RELEASE_KEYSTORE }}
+          STORE_PASS: ${{ secrets.DD_RELEASE_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.DD_RELEASE_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.DD_RELEASE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_B64:?Configure DD_RELEASE_KEYSTORE}"
+          : "${STORE_PASS:?Configure DD_RELEASE_STORE_PASSWORD}"
+          : "${KEY_PASS:?Configure DD_RELEASE_KEY_PASSWORD}"
+          : "${KEY_ALIAS:?Configure DD_RELEASE_KEY_ALIAS}"
+          umask 077
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEY_FILE"
+          PROJECT="$(dirname "$(find source -name settings.gradle.kts -print -quit)")"
+          python3 - "$PROJECT/app/build.gradle.kts" <<'PY'
+          import sys
+          from pathlib import Path
+          import re
+          p=Path(sys.argv[1]); s=p.read_text()
+          s,n=re.subn(r'versionCode\s*=\s*\d+', 'versionCode = 61',s,count=1); assert n==1
+          s,n=re.subn(r'versionName\s*=\s*"[^"]+"', 'versionName = "1.0.0"',s,count=1); assert n==1
+          p.write_text(s)
+          PY
+          (cd "$PROJECT"; gradle --no-daemon :app:assembleRelease :app:lintRelease)
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BT="$SDK_ROOT/build-tools/35.0.0"
+          UNSIGNED="$(find "$PROJECT/app/build/outputs/apk/release" -name '*-unsigned.apk' -print -quit)"
+          test -n "$UNSIGNED"
+          mkdir -p public-release
+          "$BT/zipalign" -P 16 -f 4 "$UNSIGNED" "$RUNNER_TEMP/dd-aligned.apk"
+          "$BT/apksigner" sign --ks "$KEY_FILE" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out public-release/DDownloader-v1.0.0.apk "$RUNNER_TEMP/dd-aligned.apk"
+          "$BT/apksigner" verify --verbose --print-certs public-release/DDownloader-v1.0.0.apk > public-release/signature.txt
+          (cd public-release; sha256sum DDownloader-v1.0.0.apk > SHA256SUMS.txt)
+      - name: Upload signed public release
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        uses: actions/upload-artifact@v4
+        with:
+          name: DDownloader-v1.0.0-signed
+          path: public-release/
+          if-no-files-found: error
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
