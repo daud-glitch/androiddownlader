@@ -264,12 +264,36 @@ jobs:
           "$BT/apksigner" sign --ks "$KEY_FILE" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out public-release/DDownloader-v1.0.2.apk "$RUNNER_TEMP/dd-aligned.apk"
           "$BT/apksigner" verify --verbose --print-certs public-release/DDownloader-v1.0.2.apk > public-release/signature.txt
           (cd public-release; sha256sum DDownloader-v1.0.2.apk > SHA256SUMS.txt)
+          "$BT/aapt" dump badging public-release/DDownloader-v1.0.2.apk > "$RUNNER_TEMP/dd-badging.txt"
+          python3 - "$RUNNER_TEMP/dd-badging.txt" <<'PY'
+          import hashlib, json, pathlib, re, sys
+          badge = pathlib.Path(sys.argv[1]).read_text()
+          m = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badge)
+          assert m, "Cannot read APK identity"
+          package, code, version = m.groups()
+          assert version == "1.0.2" and int(code) == 66
+          apk = pathlib.Path("public-release") / f"DDownloader-v{version}.apk"
+          manifest = {"package": package, "version": version, "versionCode": int(code), "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "size": apk.stat().st_size, "changelog": "Official update notifications, verified in-app updates, improved splash and Remote Connect."}
+          pathlib.Path("public-release/android.json").write_text(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+          PY
+          java patches/SignOfficialUpdate.java "$KEY_FILE" public-release/android.json public-release/android.json.sig
+          mkdir -p hosting-update/files/android/v1.0.2 hosting-update/updates
+          cp public-release/DDownloader-v1.0.2.apk hosting-update/files/android/v1.0.2/
+          cp public-release/android.json public-release/android.json.sig hosting-update/updates/
+
       - name: Upload signed public release
         if: github.event_name == 'workflow_dispatch' && inputs.release
         uses: actions/upload-artifact@v4
         with:
           name: DDownloader-v1.0.2-signed
           path: public-release/
+          if-no-files-found: error
+      - name: Upload hosting-ready Android update
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        uses: actions/upload-artifact@v4
+        with:
+          name: DDownloader-Android-Hosting-Update-v1.0.2
+          path: hosting-update/
           if-no-files-found: error
       - name: Upload unit test reports
         if: always()
