@@ -76,6 +76,33 @@ private class Remote031(val base: String, val pin: String, val token: String = "
     }
 }
 
+// Observe the certificate in a TLS-only handshake; deliberately abort trust validation.
+ // No HTTP request, pairing code or authorization token is sent to an unverified peer.
+private fun observeCertificate031(address:String):String {
+    Remote031(address,"0".repeat(64))
+    val url=URL(address)
+    var observed:String?=null
+    val trust=object:X509TrustManager{
+        override fun getAcceptedIssuers():Array<X509Certificate> = emptyArray()
+        override fun checkClientTrusted(chain:Array<X509Certificate>,authType:String){throw java.security.cert.CertificateException("Unsupported")}
+        override fun checkServerTrusted(chain:Array<X509Certificate>,authType:String){
+            val cert=chain.firstOrNull()?:throw java.security.cert.CertificateException("Missing certificate")
+            cert.checkValidity()
+            observed=MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString(""){"%02x".format(it.toInt() and 255)}
+            throw java.security.cert.CertificateException("Awaiting user verification")
+        }
+    }
+    val tls=SSLContext.getInstance("TLS").apply{init(null,arrayOf<TrustManager>(trust),null)}
+    java.net.Socket(java.net.Proxy.NO_PROXY).use{raw->
+        raw.connect(java.net.InetSocketAddress(url.host,if(url.port==-1)443 else url.port),8000)
+        raw.soTimeout=8000
+        (tls.socketFactory.createSocket(raw,url.host,if(url.port==-1)443 else url.port,true) as SSLSocket).use{socket->
+            try{socket.startHandshake()}catch(e:SSLException){if(observed==null)throw e}
+        }
+    }
+    return observed?:throw java.io.IOException("PC certificate unavailable")
+}
+
 private object RemoteSession031 {
     var client by mutableStateOf<Remote031?>(null)
     var loaded = false
@@ -154,6 +181,7 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
     val scope=rememberCoroutineScope()
     var base by remember{mutableStateOf("https://")}
     var fingerprint by remember{mutableStateOf("")}
+    var certificateReview by remember{mutableStateOf<Pair<String,String>?>(null)}
     var code by remember{mutableStateOf("")}
     var link by remember{mutableStateOf("")}
     var status by remember{mutableStateOf("")}
@@ -181,6 +209,30 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
             finally{busy=false}
         }
     }
+    fun inspectCertificate(address:String){
+        if(busy)return
+        busy=true
+        status="Reading PC certificate…"
+        scope.launch{
+            try{
+                val pin=withContext(Dispatchers.IO){observeCertificate031(address)}
+                certificateReview=address to pin
+                status="Compare the fingerprint with your PC."
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){status="Cannot read PC certificate: "+(e.message?:"Check remote control and private network").take(160)}
+            finally{busy=false}
+        }
+    }
+    certificateReview?.let{(address,pin)->
+        AlertDialog(onDismissRequest={certificateReview=null},title={Text("Verify your PC")},text={
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text(address)
+                Text("Compare this entire SHA-256 fingerprint with Options > Remote on your PC. Hover over its certificate label to see the full value.")
+                androidx.compose.foundation.text.selection.SelectionContainer{Text(pin.chunked(2).chunked(8).joinToString("\n"){it.joinToString(":").uppercase()})}
+                Text("Only confirm if every group matches.")
+            }
+        },confirmButton={TextButton(onClick={base=address;fingerprint=pin;certificateReview=null;status="Certificate verified. Enter the pairing code and tap Pair PC."}){Text("Fingerprint matches")}},dismissButton={TextButton(onClick={certificateReview=null;fingerprint="";status="Certificate not verified"}){Text("Cancel")}})
+    }
     val scanner=rememberLauncherForActivityResult(com.journeyapps.barcodescanner.ScanContract()){result->
         val scanned=result.contents
         if(scanned!=null){
@@ -195,7 +247,7 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
                 base=address
                 code=candidate.removePrefix("pair=")
                 fingerprint=""
-                status="QR scanned. Compare the complete certificate fingerprint on your PC before pairing."
+                inspectCertificate(address)
             }catch(e:Exception){status="Invalid DDownloader pairing QR code"}
         }
     }
@@ -216,11 +268,11 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
     }
     androidx.activity.compose.BackHandler{onClose()}
     Surface(Modifier.fillMaxSize()){
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Row(Modifier.fillMaxWidth()){Text("Remote Connect",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);TextButton(onClick=onClose){Text("Close")}}
             Text("Connect to your own PC on the same private Wi-Fi network.")
             if(client==null){
-                Text("On PC: Options > Remote. Enable remote control, apply settings, then select Pair a device. Scan the QR or enter its address and code manually. Hover over the certificate fingerprint to see all 32 bytes.")
+                Text("PC: Options > Remote > Pair a device. Scan QR or find your PC, verify its certificate, then pair.")
                 OutlinedButton(enabled=!busy,onClick={scanner.launch(com.journeyapps.barcodescanner.ScanOptions().apply{setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE);setPrompt("Scan DDownloader PC pairing QR");setBeepEnabled(false);setOrientationLocked(false)})}){Text("Scan QR code")}
                 OutlinedButton(enabled=!busy&&!discovering,onClick={
                     discovering=true;nearby=emptyList();status="Looking for PCs with Pair with DDM open…"
@@ -233,15 +285,18 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
                     }
                 }){Text(if(discovering)"Searching…" else "Find nearby PCs")}
                 nearby.forEach{pc->
-                    OutlinedButton(enabled=!busy,onClick={base=pc.address;code="";fingerprint="";status="Verify the PC fingerprint and enter its eight-digit remote pairing code."},modifier=Modifier.fillMaxWidth()){Text(pc.name+" · "+pc.address)}
+                    OutlinedButton(enabled=!busy,onClick={base=pc.address;code="";fingerprint="";inspectCertificate(pc.address)},modifier=Modifier.fillMaxWidth()){Text(pc.name+" · "+pc.address)}
                 }
-                OutlinedTextField(base,{base=it},label={Text("PC HTTPS address")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                OutlinedTextField(fingerprint,{fingerprint=it},label={Text("SHA-256 fingerprint")},modifier=Modifier.fillMaxWidth())
+                OutlinedTextField(base,{base=it;fingerprint=""},enabled=!busy,label={Text("PC HTTPS address")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                OutlinedButton(enabled=!busy,onClick={inspectCertificate(base.trim().trimEnd('/'))}){Text("Read PC certificate")}
+                Text(if(fingerprint.isEmpty())"Certificate not verified" else "Certificate verified")
+                OutlinedTextField(fingerprint,{fingerprint=it},enabled=!busy,label={Text("SHA-256 fingerprint (manual alternative)")},modifier=Modifier.fillMaxWidth())
                 OutlinedTextField(code,{code=it},label={Text("8-digit pairing code")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth())
                 Button(enabled=!busy,onClick={
                     val address=base.trim().trimEnd('/')
                     val pin=fingerprint.filterNot{it==':'||it.isWhitespace()}.lowercase()
                     val pairing=code.filterNot{it.isWhitespace()}
+                    if(pin.isEmpty()){inspectCertificate(address);return@Button}
                     run{
                         require(pairing.matches(Regex("[0-9]{8}"))){"Enter eight digits"}
                         val r=Remote031(address,pin)

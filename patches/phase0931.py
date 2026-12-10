@@ -14,7 +14,7 @@ s=s.replace(a,'''        if(remoteOpen){RemoteConnect031{remoteOpen=false}}else 
 p.write_text(s)
 p=next(Path('source').rglob('app/build.gradle.kts'));s=p.read_text()
 assert 'versionCode = 60' in s
-p.write_text(s.replace('versionCode = 60','versionCode = 62').replace('versionName = "0.9.30.4"','versionName = "0.9.32"'))
+p.write_text(s.replace('versionCode = 60','versionCode = 63').replace('versionName = "0.9.30.4"','versionName = "0.9.33"'))
 
 p=next(Path('source').rglob('app/build.gradle.kts'));s=p.read_text()
 a='dependencies {'
