@@ -103,7 +103,7 @@ internal object OfficialUpdates {
         val hash = json.getString("sha256").lowercase()
         val size = json.getLong("size")
         require(name.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")))
-        require(hash.matches(Regex("[a-f0-9]{64}")) && size in 1..MAX_APK)
+        require(hash.matches(Regex("[a-f0-9]{64}")) && size in 1L..MAX_APK)
         require(json.getString("package") == c.packageName)
         if (next <= code(current)) null
         else OfficialRelease(name, next, hash, size, json.optString("changelog").take(3000))
@@ -113,7 +113,7 @@ internal object OfficialUpdates {
     suspend fun download(c: Context, release: OfficialRelease, progress: (Int) -> Unit): File =
         withContext(Dispatchers.IO) {
             val dir = File(c.cacheDir, "official-updates").apply { mkdirs() }
-            val partial = File(dir, "update.part")
+            val partial = File(dir, "update.part.apk")
             val ready = File(dir, "DDownloader.apk")
             partial.delete()
             ready.delete()
@@ -175,6 +175,8 @@ internal object OfficialUpdates {
             OneTimeWorkRequestBuilder<OfficialUpdateWorker>().setConstraints(network).build())
     }
 }
+
+class OfficialUpdateFileProvider : FileProvider()
 
 class OfficialUpdateWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     @SuppressLint("MissingPermission")
