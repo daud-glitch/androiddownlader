@@ -59,7 +59,7 @@ private class Remote031(val base: String, val pin: String, val token: String = "
         try{
             if(body!=null){c.requestMethod="POST";c.doOutput=true;c.setRequestProperty("Content-Type","application/json");c.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}}
             val code=c.responseCode
-            if(code !in 200..299)throw java.io.IOException("PC returned HTTP $code")
+            if(code !in 200..299)throw java.io.IOException(if(code==401||code==403)"Pairing rejected or revoked; verify PC settings" else "PC returned HTTP $code")
             if(code==204)return JSONObject()
             val bytes=c.inputStream.use{input->val out=java.io.ByteArrayOutputStream();val buf=ByteArray(8192);while(true){val n=input.read(buf);if(n<0)break;require(out.size()+n<=16*1024*1024);out.write(buf,0,n)};out.toByteArray()}
             return JSONObject(String(bytes,Charsets.UTF_8)).also{if(it.has("error"))throw java.io.IOException("PC rejected the request")}
@@ -77,8 +77,43 @@ private class Remote031(val base: String, val pin: String, val token: String = "
 }
 
 private object RemoteSession031 {
-    // In-memory only: no bearer tokens in preferences, backups or logs.
     var client by mutableStateOf<Remote031?>(null)
+    var loaded = false
+    private const val alias = "ddm_remote_pairing_v1"
+    private fun file(c:Context)=java.io.File(c.noBackupFilesDir,"remote-pairing.enc")
+    private fun key(create:Boolean):javax.crypto.SecretKey {
+        val ks=java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
+        (ks.getKey(alias,null) as? javax.crypto.SecretKey)?.let{return it}
+        require(create){"Saved pairing key unavailable"}
+        return javax.crypto.KeyGenerator.getInstance("AES","AndroidKeyStore").apply{
+            init(android.security.keystore.KeyGenParameterSpec.Builder(alias,
+                android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        }.generateKey()
+    }
+    fun store(c:Context,r:Remote031){
+        val cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,key(true))
+        val plain=JSONObject().put("address",r.base).put("pin",r.pin).put("token",r.token).toString().toByteArray(Charsets.UTF_8)
+        val encrypted=cipher.doFinal(plain)
+        val atomic=android.util.AtomicFile(file(c))
+        val stream=atomic.startWrite()
+        try{stream.write(byteArrayOf(cipher.iv.size.toByte()));stream.write(cipher.iv);stream.write(encrypted);atomic.finishWrite(stream)}
+        catch(e:Exception){atomic.failWrite(stream);throw e}
+    }
+    fun restore(c:Context):Remote031? {
+        if(!file(c).exists())return null
+        val bytes=android.util.AtomicFile(file(c)).readFully()
+        require(bytes.size in 30..16384)
+        val n=bytes[0].toInt() and 255
+        require(n==12 && bytes.size>1+n+16)
+        val cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE,key(false),javax.crypto.spec.GCMParameterSpec(128,bytes.copyOfRange(1,1+n)))
+        val j=JSONObject(String(cipher.doFinal(bytes.copyOfRange(1+n,bytes.size)),Charsets.UTF_8))
+        return Remote031(j.getString("address"),j.getString("pin"),j.getString("token"))
+    }
+    fun clear(c:Context){android.util.AtomicFile(file(c)).delete()}
 }
 private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else (0 until length()).mapNotNull{optJSONObject(it)}
 
@@ -94,6 +129,14 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
     var data by remember{mutableStateOf(JSONObject())}
     var offered by remember{mutableStateOf<JSONObject?>(null)}
     val client=RemoteSession031.client
+    LaunchedEffect(Unit){
+        if(!RemoteSession031.loaded){
+            RemoteSession031.loaded=true
+            try{RemoteSession031.client=withContext(Dispatchers.IO){RemoteSession031.restore(context)}}
+            catch(e:CancellationException){RemoteSession031.loaded=false;throw e}
+            catch(e:Exception){status="Saved pairing unavailable. Pair again."}
+        }
+    }
     fun run(block:()->Unit){
         if(busy)return
         busy=true;status=""
@@ -131,9 +174,10 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
         }
     }
     LaunchedEffect(client){
+        var retry=2500L
         while(client!=null){
-            if(!busy)try{data=withContext(Dispatchers.IO){client.api("list")};status="Connected securely"}catch(e:CancellationException){throw e}catch(e:Exception){status="PC unavailable or pairing revoked. Refresh or disconnect."}
-            delay(2500)
+            if(!busy)try{data=withContext(Dispatchers.IO){client.api("list")};status="Connected securely";retry=2500L}catch(e:CancellationException){throw e}catch(e:Exception){status="PC unavailable or pairing revoked. Retrying…";retry=(retry*2).coerceAtMost(30000L)}
+            delay(retry)
         }
     }
     androidx.activity.compose.BackHandler{onClose()}
@@ -155,15 +199,17 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
                         require(pairing.matches(Regex("[0-9]{8}"))){"Enter eight digits"}
                         val r=Remote031(address,pin)
                         val token=r.api("pair",JSONObject().put("code",pairing).put("name","DDownloader Android")).getString("token")
-                        withContextMain031{RemoteSession031.client=Remote031(address,pin,token);code=""}
+                        val paired=Remote031(address,pin,token)
+                        RemoteSession031.store(context,paired)
+                        withContextMain031{RemoteSession031.client=paired;code=""}
                     }
                 }){Text("Pair PC")}
             }else{
                 Text("Connected device: "+client.base)
                 Row{
                     TextButton(enabled=!busy,onClick={run{val d=client.api("list");withContextMain031{data=d}}}){Text("Refresh")}
-                    TextButton(enabled=!busy,onClick={run{client.api("forget",JSONObject());withContextMain031{RemoteSession031.client=null;data=JSONObject()}}}){Text("Unpair")}
-                    TextButton(enabled=!busy,onClick={RemoteSession031.client=null;data=JSONObject();status="Disconnected locally. Remove device on PC to revoke access."}){Text("Disconnect")}
+                    TextButton(enabled=!busy,onClick={run{client.api("forget",JSONObject());RemoteSession031.clear(context);withContextMain031{RemoteSession031.client=null;data=JSONObject()}}}){Text("Unpair")}
+                    TextButton(enabled=!busy,onClick={run{RemoteSession031.clear(context);withContextMain031{RemoteSession031.client=null;data=JSONObject();status="Saved pairing removed locally. Revoke it on PC if needed."}}}){Text("Forget locally")}
                 }
                 OutlinedTextField(link,{link=it},label={Text("Download URL for PC")},modifier=Modifier.fillMaxWidth())
                 Button(enabled=!busy&&link.isNotBlank(),onClick={val url=link.trim();run{val u=URL(url);require(u.protocol=="https"||u.protocol=="http");val result=client.api("add",JSONObject().put("url",url).put("category","").put("queue","").put("start",true));require(!result.optBoolean("video")){"Choose video options on PC"};withContextMain031{link=""}}}){Text("Send link to PC")}
