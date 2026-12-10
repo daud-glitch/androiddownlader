@@ -10,6 +10,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -267,80 +271,200 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
         }
     }
     androidx.activity.compose.BackHandler{onClose()}
-    Surface(Modifier.fillMaxSize()){
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-            Row(Modifier.fillMaxWidth()){Text("Remote Connect",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);TextButton(onClick=onClose){Text("Close")}}
-            Text("Connect to your own PC on the same private Wi-Fi network.")
-            if(client==null){
-                Text("PC: Options > Remote > Pair a device. Scan QR or find your PC, verify its certificate, then pair.")
-                OutlinedButton(enabled=!busy,onClick={scanner.launch(com.journeyapps.barcodescanner.ScanOptions().apply{setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE);setPrompt("Scan DDownloader PC pairing QR");setBeepEnabled(false);setOrientationLocked(false)})}){Text("Scan QR code")}
-                OutlinedButton(enabled=!busy&&!discovering,onClick={
-                    discovering=true;nearby=emptyList();status="Looking for PCs with Pair with DDM open…"
-                    scope.launch{
-                        try{
-                            nearby=discover031()
-                            status=if(nearby.isEmpty())"No devices found. Enable LAN Boost and open Pair with DDM on the PC, or scan its QR." else "Choose a PC, then open Pair a device on it for the eight-digit code."
-                        }catch(e:CancellationException){throw e}catch(e:Exception){status="Discovery unavailable. Use QR or manual pairing."}
-                        finally{discovering=false}
+    var manual by remember { mutableStateOf(false) }
+    var deviceOptions by remember { mutableStateOf(false) }
+    var confirmRemoval by remember { mutableStateOf(false) }
+    var localRemoval by remember { mutableStateOf(false) }
+    val connected = client != null && status == "Connected securely"
+    val colors = MaterialTheme.colorScheme
+    val downloads = data.optJSONArray("downloads").rows()
+    val files = data.optJSONArray("sent").rows()
+    if(confirmRemoval && client != null){
+        AlertDialog(
+            onDismissRequest={confirmRemoval=false},
+            title={Text(if(localRemoval) "Forget this PC?" else "Unpair this PC?")},
+            text={Text(if(localRemoval) "Remove the saved pairing from this phone. Revoke access on the PC if needed." else "Revoke this phone's pairing on the PC and remove it from this phone.")},
+            confirmButton={TextButton(enabled=!busy,onClick={
+                confirmRemoval=false
+                val local=localRemoval
+                run{
+                    if(!local) client.api("forget",JSONObject())
+                    RemoteSession031.clear(context)
+                    withContextMain031{RemoteSession031.client=null;data=JSONObject();deviceOptions=false}
+                }
+            }){Text(if(localRemoval) "Forget" else "Unpair")}},
+            dismissButton={TextButton(onClick={confirmRemoval=false}){Text("Cancel")}}
+        )
+    }
+    Surface(Modifier.fillMaxSize(), color=colors.background){
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)){
+            Surface(color=colors.surface, tonalElevation=1.dp){
+                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+                    TextButton(onClick=onClose,contentPadding=PaddingValues(horizontal=8.dp,vertical=12.dp)){Text("‹ Back")}
+                    Column(Modifier.weight(1f).padding(start=8.dp)){
+                        Text("Remote Connect",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+                        Text("DDownloader for PC",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
                     }
-                }){Text(if(discovering)"Searching…" else "Find nearby PCs")}
-                nearby.forEach{pc->
-                    OutlinedButton(enabled=!busy,onClick={base=pc.address;code="";fingerprint="";inspectCertificate(pc.address)},modifier=Modifier.fillMaxWidth()){Text(pc.name+" · "+pc.address)}
-                }
-                OutlinedTextField(base,{base=it;fingerprint=""},enabled=!busy,label={Text("PC HTTPS address")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                OutlinedButton(enabled=!busy,onClick={inspectCertificate(base.trim().trimEnd('/'))}){Text("Read PC certificate")}
-                Text(if(fingerprint.isEmpty())"Certificate not verified" else "Certificate verified")
-                OutlinedTextField(fingerprint,{fingerprint=it},enabled=!busy,label={Text("SHA-256 fingerprint (manual alternative)")},modifier=Modifier.fillMaxWidth())
-                OutlinedTextField(code,{code=it},label={Text("8-digit pairing code")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth())
-                Button(enabled=!busy,onClick={
-                    val address=base.trim().trimEnd('/')
-                    val pin=fingerprint.filterNot{it==':'||it.isWhitespace()}.lowercase()
-                    val pairing=code.filterNot{it.isWhitespace()}
-                    if(pin.isEmpty()){inspectCertificate(address);return@Button}
-                    run{
-                        require(pairing.matches(Regex("[0-9]{8}"))){"Enter eight digits"}
-                        val r=Remote031(address,pin)
-                        val token=r.api("pair",JSONObject().put("code",pairing).put("name","DDownloader Android")).getString("token")
-                        val paired=Remote031(address,pin,token)
-                        RemoteSession031.store(context,paired)
-                        withContextMain031{RemoteSession031.client=paired;code=""}
-                    }
-                }){Text("Pair PC")}
-            }else{
-                Text("Connected device: "+client.base)
-                Row{
-                    TextButton(enabled=!busy,onClick={run{val d=client.api("list");withContextMain031{data=d}}}){Text("Refresh")}
-                    TextButton(enabled=!busy,onClick={run{client.api("forget",JSONObject());RemoteSession031.clear(context);withContextMain031{RemoteSession031.client=null;data=JSONObject()}}}){Text("Unpair")}
-                    TextButton(enabled=!busy,onClick={run{RemoteSession031.clear(context);withContextMain031{RemoteSession031.client=null;data=JSONObject();status="Saved pairing removed locally. Revoke it on PC if needed."}}}){Text("Forget locally")}
-                }
-                OutlinedTextField(link,{link=it},label={Text("Download URL for PC")},modifier=Modifier.fillMaxWidth())
-                Button(enabled=!busy&&link.isNotBlank(),onClick={val url=link.trim();run{val u=URL(url);require(u.protocol=="https"||u.protocol=="http");val result=client.api("add",JSONObject().put("url",url).put("category","").put("queue","").put("start",true));require(!result.optBoolean("video")){"Choose video options on PC"};withContextMain031{link=""}}}){Text("Send link to PC")}
-                HorizontalDivider()
-                Text("PC downloads",style=MaterialTheme.typography.titleMedium)
-                val downloads=data.optJSONArray("downloads").rows()
-                if(downloads.isEmpty())Text("No downloads loaded")
-                downloads.forEach{x->
-                    val state=x.optString("status")
-                    val size=x.optLong("size")
-                    val done=x.optLong("downloaded")
-                    val progress=if(size>0)(done.toDouble()/size).toFloat().coerceIn(0f,1f) else if(state=="Complete")1f else 0f
-                    Text(x.optString("file"))
-                    LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth())
-                    Text("$state · "+(progress*100).toInt()+"% · "+done+" bytes")
-                    if(state!="Complete")TextButton(enabled=!busy,onClick={run{client.api("act",JSONObject().put("action",if(state=="Downloading")"pause" else "start").put("ids",JSONArray().put(x.get("id"))))}}){Text(if(state=="Downloading")"Pause" else "Start")}
-                    HorizontalDivider()
-                }
-                Text("Files sent from PC",style=MaterialTheme.typography.titleMedium)
-                val files=data.optJSONArray("sent").rows()
-                if(files.isEmpty())Text("On PC, choose Send to > Phone.")
-                files.forEach{x->
-                    Text(x.optString("name")+" · "+x.optLong("size")+" bytes")
-                    Button(enabled=!busy&&offered==null,onClick={offered=x;save.launch(x.optString("name","file").substringAfterLast('/').substringAfterLast('\\'))}){Text("Save file")}
                 }
             }
-            if(busy)CircularProgressIndicator()
-            if(status.isNotBlank())Text(status)
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+                RemoteCard031{
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                        Surface(shape=RoundedCornerShape(14.dp),color=colors.surfaceVariant){
+                            Box(Modifier.size(48.dp),contentAlignment=Alignment.Center){
+                                Text("PC",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=colors.onSurfaceVariant)
+                            }
+                        }
+                        Column(Modifier.weight(1f)){
+                            Text(if(client==null) "Connect your computer" else "Your paired computer",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                            Text(client?.base ?: "Same private Wi-Fi network",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                        }
+                    }
+                    RemoteChip031(if(client==null) "Not paired" else if(connected) "Connected securely" else "Paired · checking connection",connected)
+                    if(client!=null){
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            OutlinedButton(enabled=!busy,onClick={run{val d=client.api("list");withContextMain031{data=d}}},modifier=Modifier.weight(1f)){Text("Refresh")}
+                            OutlinedButton(onClick={deviceOptions=!deviceOptions},modifier=Modifier.weight(1f)){Text(if(deviceOptions) "Hide options" else "Device options")}
+                        }
+                        if(deviceOptions){
+                            HorizontalDivider()
+                            TextButton(enabled=!busy,onClick={localRemoval=false;confirmRemoval=true}){Text("Unpair PC")}
+                            TextButton(enabled=!busy,onClick={localRemoval=true;confirmRemoval=true}){Text("Forget locally")}
+                        }
+                    }
+                }
+                if(busy||discovering) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(status.isNotBlank() && !connected && status!="Done"){
+                    Surface(shape=RoundedCornerShape(12.dp),color=colors.surfaceVariant){
+                        Text(status,Modifier.fillMaxWidth().padding(12.dp),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                    }
+                }
+                if(client==null){
+                    RemoteCard031{
+                        Text("1. Pair your PC",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                        Text("On your PC, open Options > Remote > Pair a device.",style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant)
+                        Button(enabled=!busy&&!discovering,onClick={scanner.launch(com.journeyapps.barcodescanner.ScanOptions().apply{setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE);setPrompt("Scan DDownloader PC pairing QR");setBeepEnabled(false);setOrientationLocked(false)})},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)){Text("Scan QR code")}
+                        OutlinedButton(enabled=!busy&&!discovering,onClick={
+                            discovering=true;nearby=emptyList();status="Looking for PCs with Pair with DDM open…"
+                            scope.launch{
+                                try{
+                                    nearby=discover031()
+                                    status=if(nearby.isEmpty())"No devices found. Enable LAN Boost and open Pair with DDM on the PC, or scan its QR." else "Choose a PC, then open Pair a device on it for the eight-digit code."
+                                }catch(e:CancellationException){throw e}catch(e:Exception){status="Discovery unavailable. Use QR or manual pairing."}
+                                finally{discovering=false}
+                            }
+                        },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)){Text(if(discovering)"Searching…" else "Find nearby PCs")}
+                        nearby.forEach{pc->
+                            OutlinedButton(enabled=!busy,onClick={base=pc.address;code="";fingerprint="";inspectCertificate(pc.address)},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp)){
+                                Column(Modifier.fillMaxWidth().padding(vertical=4.dp)){
+                                    Text(pc.name,fontWeight=FontWeight.SemiBold)
+                                    Text(pc.address,style=MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    RemoteCard031{
+                        Text("2. Verify & finish",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                        Text("Compare the PC certificate before pairing. Then enter the eight-digit code shown on your PC.",style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant)
+                        if(base!="https://"){
+                            Text(base,style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                        }
+                        RemoteChip031(if(fingerprint.isEmpty()) "Certificate required" else "Fingerprint entered",false)
+                        OutlinedTextField(code,{code=it},enabled=!busy,label={Text("8-digit pairing code")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp))
+                        Button(enabled=!busy&&!discovering&&base!="https://"&&code.isNotBlank(),onClick={
+                            val address=base.trim().trimEnd('/')
+                            val pin=fingerprint.filterNot{it==':'||it.isWhitespace()}.lowercase()
+                            val pairing=code.filterNot{it.isWhitespace()}
+                            if(pin.isEmpty()){inspectCertificate(address);return@Button}
+                            run{
+                                require(pairing.matches(Regex("[0-9]{8}"))){"Enter eight digits"}
+                                val r=Remote031(address,pin)
+                                val token=r.api("pair",JSONObject().put("code",pairing).put("name","DDownloader Android")).getString("token")
+                                val paired=Remote031(address,pin,token)
+                                RemoteSession031.store(context,paired)
+                                withContextMain031{RemoteSession031.client=paired;code=""}
+                            }
+                        },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)){Text("Pair PC")}
+                        HorizontalDivider()
+                        TextButton(onClick={manual=!manual},modifier=Modifier.fillMaxWidth()){Text(if(manual) "Hide manual pairing" else "Manual pairing options")}
+                        if(manual){
+                            OutlinedTextField(base,{base=it;fingerprint=""},enabled=!busy,label={Text("PC HTTPS address")},singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp))
+                            OutlinedButton(enabled=!busy,onClick={inspectCertificate(base.trim().trimEnd('/'))},modifier=Modifier.fillMaxWidth()){Text("Read PC certificate")}
+                            OutlinedTextField(fingerprint,{fingerprint=it},enabled=!busy,label={Text("SHA-256 fingerprint")},supportingText={Text("Enter the full fingerprint from your PC.")},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp))
+                        }
+                    }
+                }else{
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        RemoteStat031("Downloads",downloads.size.toString(),Modifier.weight(1f))
+                        RemoteStat031("Active",downloads.count{it.optString("status")=="Downloading"}.toString(),Modifier.weight(1f))
+                        RemoteStat031("Received",files.size.toString(),Modifier.weight(1f))
+                    }
+                    RemoteCard031{
+                        Text("Send a download",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                        Text("Add a link to your PC's download queue.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                        OutlinedTextField(link,{link=it},enabled=!busy,label={Text("Download URL")},placeholder={Text("https://…")},singleLine=true,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp))
+                        Button(enabled=!busy&&link.isNotBlank(),onClick={val url=link.trim();run{val u=URL(url);require(u.protocol=="https"||u.protocol=="http");val result=client.api("add",JSONObject().put("url",url).put("category","").put("queue","").put("start",true));require(!result.optBoolean("video")){"Choose video options on PC"};withContextMain031{link=""}}},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)){Text("Send link to PC")}
+                    }
+                    Text("PC downloads",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                    if(downloads.isEmpty()) RemoteCard031{
+                        Text("No downloads loaded",fontWeight=FontWeight.Medium)
+                        Text("Downloads from your PC will appear here.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                    }
+                    downloads.forEach{x->
+                        val state=x.optString("status")
+                        val size=x.optLong("size")
+                        val done=x.optLong("downloaded")
+                        val progress=if(size>0)(done.toDouble()/size).toFloat().coerceIn(0f,1f) else if(state=="Complete")1f else 0f
+                        RemoteCard031{
+                            Text(x.optString("file"),style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                RemoteChip031(state.ifBlank{"Unknown"},state=="Complete"||state=="Downloading")
+                                Spacer(Modifier.weight(1f))
+                                Text((progress*100).toInt().toString()+"%",style=MaterialTheme.typography.labelLarge)
+                            }
+                            LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(6.dp))
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                Text(android.text.format.Formatter.formatShortFileSize(context,done)+if(size>0) " / "+android.text.format.Formatter.formatShortFileSize(context,size) else "",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                                if(state!="Complete") OutlinedButton(enabled=!busy,onClick={run{client.api("act",JSONObject().put("action",if(state=="Downloading")"pause" else "start").put("ids",JSONArray().put(x.get("id"))))}}){Text(if(state=="Downloading")"Pause" else "Start")}
+                            }
+                        }
+                    }
+                    Text("Files sent from PC",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                    if(files.isEmpty()) RemoteCard031{
+                        Text("No incoming files",fontWeight=FontWeight.Medium)
+                        Text("On PC, choose Send to > Phone.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                    }
+                    files.forEach{x->
+                        RemoteCard031{
+                            Text(x.optString("name"),fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                            Text(android.text.format.Formatter.formatShortFileSize(context,x.optLong("size")),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                            OutlinedButton(enabled=!busy&&offered==null,onClick={offered=x;save.launch(x.optString("name","file").substringAfterLast('/').substringAfterLast('\\'))},modifier=Modifier.fillMaxWidth()){Text("Save file")}
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
         }
     }
 }
 private fun withContextMain031(block:()->Unit){android.os.Handler(android.os.Looper.getMainLooper()).post(block)}
+
+@Composable private fun RemoteCard031(content:@Composable ColumnScope.()->Unit){
+    OutlinedCard(modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)){
+        Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
+    }
+}
+@Composable private fun RemoteChip031(label:String,active:Boolean){
+    val colors=MaterialTheme.colorScheme
+    Surface(shape=RoundedCornerShape(20.dp),color=if(active)colors.secondaryContainer else colors.surfaceVariant){
+        Text(label,Modifier.padding(horizontal=10.dp,vertical=5.dp),style=MaterialTheme.typography.labelSmall,color=if(active)colors.onSecondaryContainer else colors.onSurfaceVariant)
+    }
+}
+@Composable private fun RemoteStat031(label:String,value:String,modifier:Modifier){
+    OutlinedCard(modifier=modifier,shape=RoundedCornerShape(12.dp)){
+        Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Text(value,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+            Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
+        }
+    }
+}
