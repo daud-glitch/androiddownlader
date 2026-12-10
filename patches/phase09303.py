@@ -71,9 +71,9 @@ for theme in res.rglob('*.xml'):
     text=theme.read_text()
     if 'windowSplashScreenAnimatedIcon' not in text:
         continue
-    text,n=re.subn(r'(<item\\s+name="(?:android:)?windowSplashScreenAnimatedIcon"\\s*>)[^<]*(</item>)',r'\\g<1>@drawable/dd_startup_clear\\g<2>',text)
+    text,n=re.subn(r'(<item\s+name="(?:android:)?windowSplashScreenAnimatedIcon"\s*>)[^<]*(</item>)',r'\g<1>@drawable/dd_startup_clear\g<2>',text)
     icon_count+=n
-    text=re.sub(r'(<item\\s+name="(?:android:)?windowSplashScreenBackground"\\s*>)[^<]*(</item>)',r'\\g<1>#0A101B\\g<2>',text)
-    text=re.sub(r'(<item\\s+name="(?:android:)?windowSplashScreenIconBackgroundColor"\\s*>)[^<]*(</item>)',r'\\g<1>#0A101B\\g<2>',text)
+    text=re.sub(r'(<item\s+name="(?:android:)?windowSplashScreenBackground"\s*>)[^<]*(</item>)',r'\g<1>#0A101B\g<2>',text)
+    text=re.sub(r'(<item\s+name="(?:android:)?windowSplashScreenIconBackgroundColor"\s*>)[^<]*(</item>)',r'\g<1>#0A101B\g<2>',text)
     theme.write_text(text)
 assert icon_count>0, 'Native splash icon resource not found'
