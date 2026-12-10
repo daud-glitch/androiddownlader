@@ -115,6 +115,38 @@ private object RemoteSession031 {
     }
     fun clear(c:Context){android.util.AtomicFile(file(c)).delete()}
 }
+// Listen only while the user asks to find PCs. Advertisements are untrusted hints,
+// never a proof of identity and never a reason to send a token.
+private data class Nearby031(val name:String,val address:String)
+private suspend fun discover031():List<Nearby031> = withContext(Dispatchers.IO){
+    val found=linkedMapOf<String,Nearby031>()
+    java.net.DatagramSocket(null).use{socket->
+        socket.reuseAddress=true
+        socket.bind(java.net.InetSocketAddress(8464))
+        socket.soTimeout=350
+        val end=android.os.SystemClock.elapsedRealtime()+6500
+        val bytes=ByteArray(1401)
+        while(android.os.SystemClock.elapsedRealtime()<end&&found.size<32){
+            currentCoroutineContext().ensureActive()
+            val packet=java.net.DatagramPacket(bytes,bytes.size)
+            try{socket.receive(packet)}catch(e:java.net.SocketTimeoutException){continue}
+            if(packet.length>1400)continue
+            val ip=packet.address as? java.net.Inet4Address?:continue
+            val p=ip.address.map{it.toInt() and 255}
+            if(!(p[0]==10||p[0]==192&&p[1]==168||p[0]==172&&p[1] in 16..31))continue
+            val words=String(packet.data,packet.offset,packet.length,Charsets.UTF_8).trim().split(Regex("\\s+"))
+            if(words.size!=5||words[0]!="DDM-LAN/2"||words[1]!="pair")continue
+            val port=words[2].toIntOrNull()?.takeIf{it in 1024..65535}?:continue
+            val hex=words[4]
+            if(hex.length !in 2..320||hex.length%2!=0||!hex.matches(Regex("[0-9a-fA-F]+")))continue
+            val name=String(hex.chunked(2).map{it.toInt(16).toByte()}.toByteArray(),Charsets.UTF_8).filterNot{it.isISOControl()}.take(40)
+            if(name.isBlank())continue
+            val address="https://"+ip.hostAddress+":"+port
+            found[address]=Nearby031(name,address)
+        }
+    }
+    found.values.toList()
+}
 private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else (0 until length()).mapNotNull{optJSONObject(it)}
 
 @Composable fun RemoteConnect031(onClose:()->Unit){
@@ -128,6 +160,8 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
     var busy by remember{mutableStateOf(false)}
     var data by remember{mutableStateOf(JSONObject())}
     var offered by remember{mutableStateOf<JSONObject?>(null)}
+    var nearby by remember{mutableStateOf(emptyList<Nearby031>())}
+    var discovering by remember{mutableStateOf(false)}
     val client=RemoteSession031.client
     LaunchedEffect(Unit){
         if(!RemoteSession031.loaded){
@@ -188,6 +222,19 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
             if(client==null){
                 Text("On PC: Options > Remote. Enable remote control, apply settings, then select Pair a device. Scan the QR or enter its address and code manually. Hover over the certificate fingerprint to see all 32 bytes.")
                 OutlinedButton(enabled=!busy,onClick={scanner.launch(com.journeyapps.barcodescanner.ScanOptions().apply{setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE);setPrompt("Scan DDownloader PC pairing QR");setBeepEnabled(false);setOrientationLocked(false)})}){Text("Scan QR code")}
+                OutlinedButton(enabled=!busy&&!discovering,onClick={
+                    discovering=true;nearby=emptyList();status="Looking for PCs with Pair with DDM open…"
+                    scope.launch{
+                        try{
+                            nearby=discover031()
+                            status=if(nearby.isEmpty())"No devices found. Enable LAN Boost and open Pair with DDM on the PC, or scan its QR." else "Choose a PC, then open Pair a device on it for the eight-digit code."
+                        }catch(e:CancellationException){throw e}catch(e:Exception){status="Discovery unavailable. Use QR or manual pairing."}
+                        finally{discovering=false}
+                    }
+                }){Text(if(discovering)"Searching…" else "Find nearby PCs")}
+                nearby.forEach{pc->
+                    OutlinedButton(enabled=!busy,onClick={base=pc.address;code="";fingerprint="";status="Verify the PC fingerprint and enter its eight-digit remote pairing code."},modifier=Modifier.fillMaxWidth()){Text(pc.name+" · "+pc.address)}
+                }
                 OutlinedTextField(base,{base=it},label={Text("PC HTTPS address")},singleLine=true,modifier=Modifier.fillMaxWidth())
                 OutlinedTextField(fingerprint,{fingerprint=it},label={Text("SHA-256 fingerprint")},modifier=Modifier.fillMaxWidth())
                 OutlinedTextField(code,{code=it},label={Text("8-digit pairing code")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth())
