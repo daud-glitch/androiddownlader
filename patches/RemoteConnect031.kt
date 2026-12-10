@@ -104,6 +104,24 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
             finally{busy=false}
         }
     }
+    val scanner=rememberLauncherForActivityResult(com.journeyapps.barcodescanner.ScanContract()){result->
+        val scanned=result.contents
+        if(scanned!=null){
+            try{
+                val uri=java.net.URI(scanned.trim())
+                require(uri.scheme=="https" && uri.rawUserInfo==null && uri.rawQuery==null && (uri.rawPath.isNullOrEmpty()||uri.rawPath=="/"))
+                val address="https://"+uri.rawAuthority
+                val candidate=uri.rawFragment.orEmpty()
+                require(candidate.matches(Regex("pair=[0-9]{8}")))
+                // Validate the address without trusting or contacting the scanned server.
+                Remote031(address,"0".repeat(64))
+                base=address
+                code=candidate.removePrefix("pair=")
+                fingerprint=""
+                status="QR scanned. Compare the complete certificate fingerprint on your PC before pairing."
+            }catch(e:Exception){status="Invalid DDownloader pairing QR code"}
+        }
+    }
     val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
         val offer=offered;offered=null
         if(uri!=null&&offer!=null&&client!=null)run{
@@ -114,7 +132,7 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
     }
     LaunchedEffect(client){
         while(client!=null){
-            if(!busy)try{data=withContext(Dispatchers.IO){client.api("list")}}catch(e:CancellationException){throw e}catch(e:Exception){status="PC unavailable or pairing revoked. Refresh or disconnect."}
+            if(!busy)try{data=withContext(Dispatchers.IO){client.api("list")};status="Connected securely"}catch(e:CancellationException){throw e}catch(e:Exception){status="PC unavailable or pairing revoked. Refresh or disconnect."}
             delay(2500)
         }
     }
@@ -124,7 +142,8 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
             Row(Modifier.fillMaxWidth()){Text("Remote Connect",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);TextButton(onClick=onClose){Text("Close")}}
             Text("Connect to your own PC on the same private Wi-Fi network.")
             if(client==null){
-                Text("On PC: Options > Remote > Pair a device. Copy its HTTPS address and SHA-256 certificate fingerprint.")
+                Text("On PC: Options > Remote. Enable remote control, apply settings, then select Pair a device. Scan the QR or enter its address and code manually. Hover over the certificate fingerprint to see all 32 bytes.")
+                OutlinedButton(enabled=!busy,onClick={scanner.launch(com.journeyapps.barcodescanner.ScanOptions().apply{setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE);setPrompt("Scan DDownloader PC pairing QR");setBeepEnabled(false);setOrientationLocked(false)})}){Text("Scan QR code")}
                 OutlinedTextField(base,{base=it},label={Text("PC HTTPS address")},singleLine=true,modifier=Modifier.fillMaxWidth())
                 OutlinedTextField(fingerprint,{fingerprint=it},label={Text("SHA-256 fingerprint")},modifier=Modifier.fillMaxWidth())
                 OutlinedTextField(code,{code=it},label={Text("8-digit pairing code")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth())
@@ -147,7 +166,7 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
                     TextButton(enabled=!busy,onClick={RemoteSession031.client=null;data=JSONObject();status="Disconnected locally. Remove device on PC to revoke access."}){Text("Disconnect")}
                 }
                 OutlinedTextField(link,{link=it},label={Text("Download URL for PC")},modifier=Modifier.fillMaxWidth())
-                Button(enabled=!busy&&link.isNotBlank(),onClick={val url=link.trim();run{val u=URL(url);require(u.protocol=="https"||u.protocol=="http");val result=client.api("add",JSONObject().put("url",url).put("start",true));require(!result.optBoolean("video")){"Choose video options on PC"};withContextMain031{link=""}}}){Text("Send link to PC")}
+                Button(enabled=!busy&&link.isNotBlank(),onClick={val url=link.trim();run{val u=URL(url);require(u.protocol=="https"||u.protocol=="http");val result=client.api("add",JSONObject().put("url",url).put("category","").put("queue","").put("start",true));require(!result.optBoolean("video")){"Choose video options on PC"};withContextMain031{link=""}}}){Text("Send link to PC")}
                 HorizontalDivider()
                 Text("PC downloads",style=MaterialTheme.typography.titleMedium)
                 val downloads=data.optJSONArray("downloads").rows()
@@ -160,7 +179,7 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
                     Text(x.optString("file"))
                     LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth())
                     Text("$state · "+(progress*100).toInt()+"% · "+done+" bytes")
-                    if(state!="Complete")TextButton(enabled=!busy,onClick={run{client.api("act",JSONObject().put("action",if(state=="Downloading")"pause" else "start").put("ids",JSONArray().put(x.getLong("id"))))}}){Text(if(state=="Downloading")"Pause" else "Start")}
+                    if(state!="Complete")TextButton(enabled=!busy,onClick={run{client.api("act",JSONObject().put("action",if(state=="Downloading")"pause" else "start").put("ids",JSONArray().put(x.get("id"))))}}){Text(if(state=="Downloading")"Pause" else "Start")}
                     HorizontalDivider()
                 }
                 Text("Files sent from PC",style=MaterialTheme.typography.titleMedium)
