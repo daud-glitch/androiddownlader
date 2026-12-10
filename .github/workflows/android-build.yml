@@ -205,7 +205,7 @@ jobs:
         run: |
           python3 patches/phase09303.py
           cp patches/Startup032.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Startup032.kt"
-      - name: Apply v0.9.31 remote connect
+      - name: Apply v0.9.32 remote connect
         run: |
           python3 patches/phase0931.py
           cp patches/RemoteConnect031.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/RemoteConnect031.kt"
@@ -250,7 +250,7 @@ jobs:
           from pathlib import Path
           import re
           p=Path(sys.argv[1]); s=p.read_text()
-          s,n=re.subn(r'versionCode\s*=\s*\d+', 'versionCode = 62',s,count=1); assert n==1
+          s,n=re.subn(r'versionCode\s*=\s*\d+', 'versionCode = 63',s,count=1); assert n==1
           s,n=re.subn(r'versionName\s*=\s*"[^"]+"', 'versionName = "1.0.0"',s,count=1); assert n==1
           p.write_text(s)
           PY
