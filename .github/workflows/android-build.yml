@@ -250,8 +250,8 @@ jobs:
           from pathlib import Path
           import re
           p=Path(sys.argv[1]); s=p.read_text()
-          s,n=re.subn(r'versionCode\s*=\s*\d+', 'versionCode = 65',s,count=1); assert n==1
-          s,n=re.subn(r'versionName\s*=\s*"[^"]+"', 'versionName = "1.0.1"',s,count=1); assert n==1
+          s,n=re.subn(r'versionCode\s*=\s*\d+', 'versionCode = 66',s,count=1); assert n==1
+          s,n=re.subn(r'versionName\s*=\s*"[^"]+"', 'versionName = "1.0.2"',s,count=1); assert n==1
           p.write_text(s)
           PY
           (cd "$PROJECT"; gradle --no-daemon :app:assembleRelease :app:lintRelease)
@@ -261,14 +261,14 @@ jobs:
           test -n "$UNSIGNED"
           mkdir -p public-release
           "$BT/zipalign" -P 16 -f 4 "$UNSIGNED" "$RUNNER_TEMP/dd-aligned.apk"
-          "$BT/apksigner" sign --ks "$KEY_FILE" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out public-release/DDownloader-v1.0.1.apk "$RUNNER_TEMP/dd-aligned.apk"
-          "$BT/apksigner" verify --verbose --print-certs public-release/DDownloader-v1.0.1.apk > public-release/signature.txt
-          (cd public-release; sha256sum DDownloader-v1.0.1.apk > SHA256SUMS.txt)
+          "$BT/apksigner" sign --ks "$KEY_FILE" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out public-release/DDownloader-v1.0.2.apk "$RUNNER_TEMP/dd-aligned.apk"
+          "$BT/apksigner" verify --verbose --print-certs public-release/DDownloader-v1.0.2.apk > public-release/signature.txt
+          (cd public-release; sha256sum DDownloader-v1.0.2.apk > SHA256SUMS.txt)
       - name: Upload signed public release
         if: github.event_name == 'workflow_dispatch' && inputs.release
         uses: actions/upload-artifact@v4
         with:
-          name: DDownloader-v1.0.1-signed
+          name: DDownloader-v1.0.2-signed
           path: public-release/
           if-no-files-found: error
       - name: Upload unit test reports
