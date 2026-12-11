@@ -209,6 +209,19 @@ jobs:
         run: |
           python3 patches/phase0931.py
           cp patches/RemoteConnect031.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/RemoteConnect031.kt"
+      - name: Set official Android version
+        run: |
+          set -euo pipefail
+          PROJECT="$(dirname "$(find source -name settings.gradle.kts -print -quit)")"
+          python3 - "$PROJECT/app/build.gradle.kts" <<'PY'
+          import sys
+          from pathlib import Path
+          import re
+          p=Path(sys.argv[1]); s=p.read_text()
+          s,n=re.subn(r'versionCode\s*=\s*\d+', 'versionCode = 67',s,count=1); assert n==1
+          s,n=re.subn(r'versionName\s*=\s*"[^"]+"', 'versionName = "1.0.0"',s,count=1); assert n==1
+          p.write_text(s)
+          PY
       - name: Verify controlled HTTP fixture
         run: python3 tests/test_http_fixture.py
       - uses: actions/setup-java@v5
@@ -228,7 +241,7 @@ jobs:
           cd "$(dirname "$(find source -name settings.gradle.kts -print -quit)")"
           gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --stacktrace
       - name: Build and sign public release
-        if: github.event_name == 'workflow_dispatch' && inputs.release
+        if: (github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Android 1.0.0 code 67')
         env:
           KEYSTORE_B64: ${{ secrets.DD_RELEASE_KEYSTORE }}
           STORE_PASS: ${{ secrets.DD_RELEASE_STORE_PASSWORD }}
@@ -245,15 +258,6 @@ jobs:
           trap 'rm -f "$KEY_FILE"' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEY_FILE"
           PROJECT="$(dirname "$(find source -name settings.gradle.kts -print -quit)")"
-          python3 - "$PROJECT/app/build.gradle.kts" <<'PY'
-          import sys
-          from pathlib import Path
-          import re
-          p=Path(sys.argv[1]); s=p.read_text()
-          s,n=re.subn(r'versionCode\s*=\s*\d+', 'versionCode = 66',s,count=1); assert n==1
-          s,n=re.subn(r'versionName\s*=\s*"[^"]+"', 'versionName = "1.0.2"',s,count=1); assert n==1
-          p.write_text(s)
-          PY
           (cd "$PROJECT"; gradle --no-daemon :app:assembleRelease :app:lintRelease)
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           BT="$SDK_ROOT/build-tools/35.0.0"
@@ -261,38 +265,38 @@ jobs:
           test -n "$UNSIGNED"
           mkdir -p public-release
           "$BT/zipalign" -P 16 -f 4 "$UNSIGNED" "$RUNNER_TEMP/dd-aligned.apk"
-          "$BT/apksigner" sign --ks "$KEY_FILE" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out public-release/DDownloader-v1.0.2.apk "$RUNNER_TEMP/dd-aligned.apk"
-          "$BT/apksigner" verify --verbose --print-certs public-release/DDownloader-v1.0.2.apk > public-release/signature.txt
-          (cd public-release; sha256sum DDownloader-v1.0.2.apk > SHA256SUMS.txt)
-          "$BT/aapt" dump badging public-release/DDownloader-v1.0.2.apk > "$RUNNER_TEMP/dd-badging.txt"
+          "$BT/apksigner" sign --ks "$KEY_FILE" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out public-release/DDownloader-v1.0.0.apk "$RUNNER_TEMP/dd-aligned.apk"
+          "$BT/apksigner" verify --verbose --print-certs public-release/DDownloader-v1.0.0.apk > public-release/signature.txt
+          (cd public-release; sha256sum DDownloader-v1.0.0.apk > SHA256SUMS.txt)
+          "$BT/aapt" dump badging public-release/DDownloader-v1.0.0.apk > "$RUNNER_TEMP/dd-badging.txt"
           python3 - "$RUNNER_TEMP/dd-badging.txt" <<'PY'
           import hashlib, json, pathlib, re, sys
           badge = pathlib.Path(sys.argv[1]).read_text()
           m = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badge)
           assert m, "Cannot read APK identity"
           package, code, version = m.groups()
-          assert version == "1.0.2" and int(code) == 66
+          assert version == "1.0.0" and int(code) == 67
           apk = pathlib.Path("public-release") / f"DDownloader-v{version}.apk"
           manifest = {"package": package, "version": version, "versionCode": int(code), "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "size": apk.stat().st_size, "changelog": "Official update notifications, verified in-app updates, improved splash and Remote Connect."}
           pathlib.Path("public-release/android.json").write_text(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
           PY
           java patches/SignOfficialUpdate.java "$KEY_FILE" public-release/android.json public-release/android.json.sig
-          mkdir -p hosting-update/files/android/v1.0.2 hosting-update/updates
-          cp public-release/DDownloader-v1.0.2.apk hosting-update/files/android/v1.0.2/
+          mkdir -p hosting-update/files/android/v1.0.0 hosting-update/updates
+          cp public-release/DDownloader-v1.0.0.apk hosting-update/files/android/v1.0.0/
           cp public-release/android.json public-release/android.json.sig hosting-update/updates/
 
       - name: Upload signed public release
-        if: github.event_name == 'workflow_dispatch' && inputs.release
+        if: (github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Android 1.0.0 code 67')
         uses: actions/upload-artifact@v4
         with:
-          name: DDownloader-v1.0.2-signed
+          name: DDownloader-v1.0.0-signed
           path: public-release/
           if-no-files-found: error
       - name: Upload hosting-ready Android update
-        if: github.event_name == 'workflow_dispatch' && inputs.release
+        if: (github.event_name == 'workflow_dispatch' && inputs.release) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Android 1.0.0 code 67')
         uses: actions/upload-artifact@v4
         with:
-          name: DDownloader-Android-Hosting-Update-v1.0.2
+          name: DDownloader-Android-Hosting-Update-v1.0.0
           path: hosting-update/
           if-no-files-found: error
       - name: Upload unit test reports
