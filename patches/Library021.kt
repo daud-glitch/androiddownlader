@@ -75,6 +75,12 @@ internal object LibraryThumb021 {
     Card(Modifier.fillMaxWidth(),shape=CardShape019(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant)){
         Column(Modifier.padding(CardPadding019()),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text("File manager",style=MaterialTheme.typography.titleLarge)
+            if(files.isEmpty()){
+                Text("No files yet",style=MaterialTheme.typography.titleMedium)
+                Text("Completed downloads appear here. Finish a transfer on the Queue tab, then open Files again.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(VisualRules.bytes(available)+" available of "+VisualRules.bytes(total),style=MaterialTheme.typography.bodySmall)
+                return@Column
+            }
             Text(VisualRules.bytes(files.sumOf{it.length()})+" in library · "+files.size+" files",style=MaterialTheme.typography.bodyMedium)
             LinearProgressIndicator(progress={if(total>0)(1.0-available.toDouble()/total).toFloat().coerceIn(0f,1f) else 0f},modifier=Modifier.fillMaxWidth())
             Text(VisualRules.bytes(available)+" available of "+VisualRules.bytes(total),style=MaterialTheme.typography.bodySmall)

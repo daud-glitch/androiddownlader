@@ -26,9 +26,10 @@ internal object BrandColors {
     BrandColors.parse(hex)?.let{color->Box(Modifier.fillMaxWidth().background(color,RoundedCornerShape(12.dp)).padding(16.dp)){Text("Accent preview",color=BrandColors.foreground(color))}}
     TextButton(enabled=BrandColors.valid(hex),onClick={AppearancePrefs.save(c,appearance.copy(accent=hex.uppercase(java.util.Locale.ROOT)))}){Text("Apply custom accent")}
     Text("Navigation and layout",style=MaterialTheme.typography.titleMedium)
-    ExtraToggle("Show bottom navigation","ui_bottom_nav",true)
-    ExtraToggle("Show dashboard in navigation","ui_dashboard",true)
-    ExtraToggle("Show browser toolbar shortcut","ui_browser_shortcut",true)
+    // Keep the same keys as UiOptionsPanel so Appearance and Navigation cannot disagree.
+    ExtraToggle("Show bottom navigation","ui_bottom",true)
+    ExtraToggle("Show dashboard in Go to menu","ui_dashboard",true)
+    ExtraToggle("Show browser shortcut in toolbar","ui_browser",true)
     ExtraToggle("Show add-download floating button","ui_fab",true)
     ExtraToggle("Show drawer download filters","ui_drawer_filters",true)
     ExtraToggle("Animate progress rings","ui_animation",true)
@@ -36,5 +37,5 @@ internal object BrandColors {
     ExtraToggle("Show download integrity hashes","ui_hash",true)
     ExtraToggle("Use wider content on tablets","ui_wide",false)
     ExtraToggle("Navigation haptic feedback","ui_haptic",true)
-    Text("Navigation changes apply when returning to the main interface. Drawer and overflow menu retain access to essential actions.",style=MaterialTheme.typography.bodySmall)
+    Text("Uses the same navigation keys as Settings → Navigation. Drawer keeps filters and Remote Connect.",style=MaterialTheme.typography.bodySmall)
 }

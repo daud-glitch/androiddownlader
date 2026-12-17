@@ -15,7 +15,11 @@ internal object ExtraPrefs {
     fun int(c:Context,k:String,d:Int,min:Int,max:Int)=prefs(c).getInt(k,d).coerceIn(min,max)
     fun bool(c:Context,k:String,d:Boolean)=prefs(c).getBoolean(k,d)
     fun put(c:Context,k:String,v:Int){prefs(c).edit().putInt(k,v).apply()}
-    fun put(c:Context,k:String,v:Boolean){prefs(c).edit().putBoolean(k,v).apply();if(k=="awake")awake.value=v}
+    fun put(c:Context,k:String,v:Boolean){
+        prefs(c).edit().putBoolean(k,v).apply()
+        if(k=="awake")awake.value=v
+        if(k.startsWith("ui_"))UiPrefs.version.value++
+    }
 }
 @Composable internal fun ExtraNumber(label:String,k:String,d:Int,min:Int,max:Int){
     val c=LocalContext.current

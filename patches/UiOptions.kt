@@ -11,7 +11,7 @@ internal object UiPrefs{
     val version=MutableStateFlow(0)
     fun read(c:Context):UiOptions{
         fun b(k:String,d:Boolean=true)=ExtraPrefs.bool(c,"ui_"+k,d)
-        return UiOptions(b("drawer_gestures"),b("drawer_filters"),b("drawer_batch"),b("search"),b("browser"),b("bottom",false),b("bottom_browser"),b("bottom_files"),b("fab"))
+        return UiOptions(b("drawer_gestures"),b("drawer_filters"),b("drawer_batch"),b("search"),b("browser"),b("bottom",true),b("bottom_browser"),b("bottom_files"),b("fab"))
     }
 }
 @Composable internal fun UiOptionsPanel(){
@@ -23,7 +23,7 @@ internal object UiPrefs{
         Triple("Show batch downloads in drawer","drawer_batch",true),
         Triple("Show search in toolbar","search",true),
         Triple("Show browser shortcut in toolbar","browser",true),
-        Triple("Show bottom navigation","bottom",false),
+        Triple("Show bottom navigation","bottom",true),
         Triple("Browser tab in bottom navigation","bottom_browser",true),
         Triple("Files tab in bottom navigation","bottom_files",true),
         Triple("Show floating add button","fab",true)
@@ -35,5 +35,5 @@ internal object UiPrefs{
         }
     }
     ExtraToggle("Animate progress rings","ui_animation",true)
-    Text("Downloads and Settings remain available in bottom navigation. Add URL remains in the main menu.",style=MaterialTheme.typography.bodySmall)
+    Text("Default bottom bar: Queue, Browser, Files, Settings. Drawer keeps filters and Remote Connect.",style=MaterialTheme.typography.bodySmall)
 }
