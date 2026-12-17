@@ -53,6 +53,8 @@ internal object OfficialUpdates {
     private fun certificates(p: PackageInfo): List<ByteArray> =
         p.signatures?.map { it.toByteArray() }.orEmpty()
 
+    private fun prefs(c: Context) = c.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+
     private fun connection(url: String): HttpsURLConnection {
         require(url.startsWith("$BASE/"))
         return (URL(url).openConnection() as HttpsURLConnection).apply {
@@ -80,6 +82,47 @@ internal object OfficialUpdates {
         } finally { con.disconnect() }
     }
 
+    fun rememberPending(c: Context, release: OfficialRelease) {
+        prefs(c).edit()
+            .putLong("pending_code", release.code)
+            .putString("pending_name", release.name)
+            .putString("pending_hash", release.hash)
+            .putLong("pending_size", release.size)
+            .putString("pending_notes", release.notes)
+            .apply()
+    }
+
+    fun clearPending(c: Context) {
+        prefs(c).edit()
+            .remove("pending_code")
+            .remove("pending_name")
+            .remove("pending_hash")
+            .remove("pending_size")
+            .remove("pending_notes")
+            .apply()
+    }
+
+    fun pending(c: Context): OfficialRelease? {
+        val p = prefs(c)
+        val code = p.getLong("pending_code", 0)
+        val name = p.getString("pending_name", null) ?: return null
+        val hash = p.getString("pending_hash", null) ?: return null
+        val size = p.getLong("pending_size", 0)
+        if (code <= 0L || size <= 0L || !hash.matches(Regex("[a-f0-9]{64}"))) return null
+        if (code <= code(installed(c))) {
+            clearPending(c)
+            return null
+        }
+        return OfficialRelease(name, code, hash, size, p.getString("pending_notes", "").orEmpty())
+    }
+
+    fun snooze(c: Context, release: OfficialRelease) {
+        prefs(c).edit().putLong("snoozed", release.code).apply()
+    }
+
+    fun isSnoozed(c: Context, release: OfficialRelease): Boolean =
+        prefs(c).getLong("snoozed", 0) >= release.code
+
     suspend fun check(c: Context): OfficialRelease? = withContext(Dispatchers.IO) {
         val raw = small(FEED, 32768)
         val signature = Base64.decode(String(small("$FEED.sig", 8192), Charsets.US_ASCII).trim(), Base64.DEFAULT)
@@ -105,8 +148,14 @@ internal object OfficialUpdates {
         require(name.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")))
         require(hash.matches(Regex("[a-f0-9]{64}")) && size in 1L..MAX_APK)
         require(json.getString("package") == c.packageName)
-        if (next <= code(current)) null
-        else OfficialRelease(name, next, hash, size, json.optString("changelog").take(3000))
+        if (next <= code(current)) {
+            clearPending(c)
+            null
+        } else {
+            val release = OfficialRelease(name, next, hash, size, json.optString("changelog").take(3000))
+            rememberPending(c, release)
+            release
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -163,7 +212,7 @@ internal object OfficialUpdates {
 
     fun schedule(c: Context) {
         val manager = WorkManager.getInstance(c.applicationContext)
-        if (!c.getSharedPreferences(PREF, Context.MODE_PRIVATE).getBoolean("automatic", true)) {
+        if (!prefs(c).getBoolean("automatic", true)) {
             manager.cancelUniqueWork("dd-official-periodic")
             manager.cancelUniqueWork("dd-official-start")
             return
@@ -171,7 +220,8 @@ internal object OfficialUpdates {
         val network = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         manager.enqueueUniquePeriodicWork("dd-official-periodic", ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<OfficialUpdateWorker>(6, TimeUnit.HOURS).setConstraints(network).build())
-        manager.enqueueUniqueWork("dd-official-start", ExistingWorkPolicy.KEEP,
+        // REPLACE so every cold start re-checks instead of keeping a stale one-time job.
+        manager.enqueueUniqueWork("dd-official-start", ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<OfficialUpdateWorker>().setConstraints(network).build())
     }
 }
@@ -186,20 +236,99 @@ class OfficialUpdateWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c,
         if (!prefs.getBoolean("automatic", true)) return Result.success()
         val release = try { OfficialUpdates.check(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: Exception) { return Result.retry() } ?: return Result.success()
+        // Always remember for the in-app startup dialog, even when notifications are blocked.
+        OfficialUpdates.rememberPending(c, release)
         if (prefs.getLong("notified", 0) >= release.code) return Result.success()
-        if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return Result.success()
         val manager = c.getSystemService(NotificationManager::class.java)
-        if (!manager.areNotificationsEnabled()) return Result.success()
-        val channel = "dd_official_updates"
-        manager.createNotificationChannel(NotificationChannel(channel, "Software updates", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(c, 9260, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        manager.notify(9260, Notification.Builder(c, channel)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("DDownloader update available")
-            .setContentText("Version " + release.name + " is ready. Open Settings → About to update.")
-            .setContentIntent(open).setAutoCancel(true).build())
-        prefs.edit().putLong("notified", release.code).apply()
+        val canNotify = manager.areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+        if (canNotify) {
+            val channel = "dd_official_updates"
+            manager.createNotificationChannel(NotificationChannel(channel, "Software updates", NotificationManager.IMPORTANCE_HIGH))
+            val open = PendingIntent.getActivity(c, 9260, Intent(c, MainActivity::class.java).putExtra("dd_open_update", true),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            manager.notify(9260, Notification.Builder(c, channel)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("DDownloader " + release.name + " is available")
+                .setContentText("Tap to update now.")
+                .setContentIntent(open).setAutoCancel(true).build())
+            prefs.edit().putLong("notified", release.code).apply()
+        }
         return Result.success()
+    }
+}
+
+@Composable internal fun OfficialUpdateStartupHost() {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var offer by remember { mutableStateOf<OfficialRelease?>(null) }
+    var visible by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableIntStateOf(-1) }
+    var status by remember { mutableStateOf("") }
+    var ready by remember { mutableStateOf<File?>(null) }
+
+    LaunchedEffect(Unit) {
+        // Prefer a fresh network check; fall back to any remembered pending update.
+        val found = runCatching { OfficialUpdates.check(c) }.getOrNull() ?: OfficialUpdates.pending(c)
+        if (found != null && !OfficialUpdates.isSnoozed(c, found)) {
+            offer = found
+            visible = true
+        }
+    }
+
+    if (visible) {
+        offer?.let { item ->
+            AlertDialog(
+                onDismissRequest = {
+                    OfficialUpdates.snooze(c, item)
+                    visible = false
+                },
+                title = { Text("Update available") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("DDownloader " + item.name + " is ready to install.")
+                        if (item.notes.isNotBlank()) Text(item.notes, style = MaterialTheme.typography.bodySmall)
+                        if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+                        if (progress >= 0) {
+                            LinearProgressIndicator(progress = { (progress / 100f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                            Text("Downloaded $progress%", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        if (ready != null) {
+                            runCatching { OfficialUpdates.install(c, ready!!) }
+                                .onFailure { status = "Installation could not open." }
+                        } else {
+                            busy = true
+                            progress = 0
+                            status = "Downloading update…"
+                            scope.launch {
+                                try {
+                                    ready = OfficialUpdates.download(c, item) { progress = it }
+                                    status = "Verified. Tap Install to continue."
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    status = "Update download failed. Try again."
+                                    progress = -1
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    }) { Text(if (ready == null) "Update now" else "Install") }
+                },
+                dismissButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        OfficialUpdates.snooze(c, item)
+                        visible = false
+                    }) { Text("Later") }
+                }
+            )
+        }
     }
 }
 
@@ -217,6 +346,7 @@ class OfficialUpdateWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c,
         Text("Automatic update notifications", Modifier.weight(1f))
         Switch(auto, { auto = it; prefs.edit().putBoolean("automatic", it).apply(); OfficialUpdates.schedule(c) })
     }
+    Text("When an update is found, DDownloader shows a prompt at startup and can also send a notification.", style = MaterialTheme.typography.bodySmall)
     Button(enabled = !busy, onClick = {
         busy = true; status = "Checking for updates…"; release = null; ready = null; progress = -1
         scope.launch {

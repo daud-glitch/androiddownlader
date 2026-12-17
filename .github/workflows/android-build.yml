@@ -211,6 +211,8 @@ jobs:
           cp patches/RemoteConnect031.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/RemoteConnect031.kt"
       - name: Apply v1.0.1 UX polish
         run: python3 patches/phase0932.py
+      - name: Apply startup update prompt
+        run: python3 patches/phase0933.py
       - name: Set official Android version
         run: |
           set -euo pipefail
@@ -279,7 +281,7 @@ jobs:
           package, code, version = m.groups()
           assert version == "1.0.1" and int(code) == 68
           apk = pathlib.Path("public-release") / f"DDownloader-v{version}.apk"
-          manifest = {"package": package, "version": version, "versionCode": int(code), "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "size": apk.stat().st_size, "changelog": "UI/UX polish: clearer navigation, consistent status labels, default bottom bar, Files empty state, and browser chrome cleanup."}
+          manifest = {"package": package, "version": version, "versionCode": int(code), "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "size": apk.stat().st_size, "changelog": "Startup update dialog on app open, clearer notifications, and UI/UX polish."}
           pathlib.Path("public-release/android.json").write_text(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
           PY
           java patches/SignOfficialUpdate.java "$KEY_FILE" public-release/android.json public-release/android.json.sig
