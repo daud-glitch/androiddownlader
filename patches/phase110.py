@@ -516,3 +516,6 @@ s=s.replace('Intent(c, MainActivity::class.java).putExtra("dd_open_update", true
 change("SmartDownload102.kt",'        if(intent==null)return','        if(intent==null)return\n        if(intent.getBooleanExtra("dd_open_update",false))UpdateNotice102.request()')
 change("MainActivity.kt",'Scaffold(topBar = { TopAppBar(title = {','Scaffold(topBar = { Column { TopAppBar(title = {')
 change("MainActivity.kt",'actionIconContentColor=MaterialTheme.colorScheme.onSurfaceVariant)) }, bottomBar={','actionIconContentColor=MaterialTheme.colorScheme.onSurfaceVariant)); OfficialUpdateBanner102() } }, bottomBar={')
+
+import runpy
+runpy.run_path("patches/simple_ui.py")
