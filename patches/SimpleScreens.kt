@@ -50,6 +50,8 @@ import java.net.URI
     }
 }
 @Composable internal fun SimpleSettings(settings:Settings,onWifi:(Boolean)->Unit,all:List<Triple<String,String,String>>,open:(String)->Unit){
+    val context=LocalContext.current
+    var ads by remember{mutableStateOf(ExtraPrefs.bool(context,"browser_ads",true))}
     var search by rememberSaveable{mutableStateOf("")}
     var more by rememberSaveable{mutableStateOf(false)}
     val main=listOf("Downloads","Browser","Storage","Appearance","Notifications","About")
@@ -63,18 +65,22 @@ import java.net.URI
     if(search.isBlank())CleanGroup{
         Row(Modifier.heightIn(min=54.dp),verticalAlignment=Alignment.CenterVertically){
             Icon(Icons.Default.Wifi,null,Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Wi-Fi only for new downloads",Modifier.weight(1f).padding(horizontal=14.dp))
+            Text("Wi-Fi only for downloads",Modifier.weight(1f).padding(horizontal=14.dp))
             Switch(settings.wifi,onWifi)
         }
         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.45f))
-        ExtraToggle("Block browser ads","browser_ads",true)
+        Row(Modifier.heightIn(min=54.dp),verticalAlignment=Alignment.CenterVertically){
+            Icon(Icons.Default.Shield,null,Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Block browser ads",Modifier.weight(1f).padding(horizontal=14.dp))
+            Switch(ads,{ads=it;ExtraPrefs.put(context,"browser_ads",it)})
+        }
     }
     val rows=if(search.isBlank())main else matches.map{it.first}
     if(rows.isEmpty())Text("No matching settings")
     else CleanGroup{
         rows.forEachIndexed{i,name->
             if(i>0)HorizontalDivider(Modifier.padding(start=36.dp),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.45f))
-            OptionLine(SettingsMenu031.icon(name),names[name]?:name,if(name=="Appearance")settings.theme else ""){open(name)}
+            OptionLine(SettingsMenu031.icon(name),names[name]?:name,""){open(name)}
         }
     }
     if(search.isBlank()){
@@ -93,12 +99,13 @@ import java.net.URI
     SettingChoice("Preferred HLS quality",if(quality==0)options.first() else quality.toString()+"p",options){
         quality=it.removeSuffix("p").toIntOrNull()?:0;ExtraPrefs.put(c,"quality",quality)
     }
+    HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.45f))
     SettingChoice("MP3 bitrate",bitrate.toString()+" kbps",MediaDefaults.bitrates.map{it.toString()+" kbps"}){
         bitrate=it.substringBefore(" ").toInt();ExtraPrefs.put(c,"mp3_bitrate",bitrate)
     }
 }
 @Composable internal fun EmptyQueue(onAdd:()->Unit,onBrowse:()->Unit){
-    Column(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=40.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=if(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp>620)112.dp else 32.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
         Box(Modifier.size(76.dp).background(MaterialTheme.colorScheme.primaryContainer,RoundedCornerShape(24.dp)),contentAlignment=Alignment.Center){
             Icon(Icons.Default.Download,null,Modifier.size(38.dp),tint=MaterialTheme.colorScheme.onPrimaryContainer)
         }

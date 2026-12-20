@@ -231,3 +231,28 @@ change('    val shape=RoundedCornerShape(12.dp)','''    var showFull by remember
     }
     val shape=RoundedCornerShape(12.dp)''')
 p.write_text(s)
+# Match the native launch window to the Compose gradient. Keep the existing timer.
+for theme in (root.parents[3]/"res").glob("values*/*.xml"):
+    text=theme.read_text()
+    if "windowSplashScreenBackground" in text:
+        theme.write_text(text.replace("#0A101B","#07152E"))
+p=root/"MainActivity.kt"
+s=p.read_text()
+change('        enableEdgeToEdge()','''        enableEdgeToEdge(statusBarStyle=androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle=androidx.activity.SystemBarStyle.dark(android.graphics.Color.rgb(7,21,46)))''')
+change('    val colors = remember(dark,settings.theme)', '''    val windowView = androidx.compose.ui.platform.LocalView.current
+    SideEffect{
+        (context as? android.app.Activity)?.window?.let{window->
+            val systemBars=androidx.core.view.WindowCompat.getInsetsController(window,windowView)
+            systemBars.isAppearanceLightStatusBars=!dark
+            systemBars.isAppearanceLightNavigationBars=!dark
+        }
+    }
+    val colors = remember(dark,settings.theme)''')
+change('if(page==Page.Browser&&nav.bottomNav)Spacer(Modifier.statusBarsPadding())','if(page==Page.Browser&&nav.bottomNav)Spacer(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).statusBarsPadding())')
+p.write_text(s)
+p=root/"PremiumSettings.kt"
+s=p.read_text()
+change('val stack=PolishRules028.stacked(availableWidth.value.toInt(),androidx.compose.ui.platform.LocalDensity.current.fontScale)','val stack=availableWidth<288.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale>=1.25f')
+change('OutlinedButton(onClick={open=true},modifier=Modifier.heightIn(min=48.dp).semantics','TextButton(onClick={open=true},contentPadding=PaddingValues(horizontal=6.dp),modifier=Modifier.heightIn(min=48.dp).semantics')
+p.write_text(s)
