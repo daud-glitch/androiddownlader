@@ -90,7 +90,7 @@ change('navigationIcon={IconButton(onClick={scope.launch{drawer.open()}}){Icon(I
             if(page==Page.Settings&&settingsSection.isNotBlank())IconButton(onClick={settingsSection=""}){Icon(Icons.Default.ArrowBack,"All settings")}
             else IconButton(onClick={scope.launch{drawer.open()}}){Icon(Icons.Default.Menu,"Open navigation")}
         }''')
-change('if(nav.browserAction) IconButton','if(nav.browserAction&&!nav.bottomNav&&page!=Page.Browser) IconButton')
+change('if(nav.browserAction) IconButton','if(nav.browserAction&&(!nav.bottomNav||!nav.bottomBrowser)&&page!=Page.Browser) IconButton')
 change('            Box { IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"More options")}','            if(page!=Page.Settings)Box { IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"More options")}')
 change('if(nav.bottomNav) NavigationBar {','if(nav.bottomNav) NavigationBar(containerColor=MaterialTheme.colorScheme.surface,tonalElevation=0.dp) {')
 change('onClick={page=item},icon=', 'onClick={if(page==item&&item==Page.Settings)settingsSection="";page=item},icon=')
@@ -189,3 +189,45 @@ p.write_text(s)
 print("Applied simplified screens, playback controls and ad filtering")
 test=next(Path("source").rglob("SmartRules102Test.kt"))
 shutil.copyfile("tests/BrowserUiTest.kt",test.with_name("BrowserUiTest.kt"))
+# Keep duplicate, web page, storage and validation warnings in the full editor.
+p=root/"AdvancedDownloadEditor.kt"
+s=p.read_text()
+change('    val shape=RoundedCornerShape(12.dp)','''    var showFull by rememberSaveable(mode,initial){mutableStateOf(false)}
+    val mediaKind=remember(initial){MediaSource110.kind(initial)}
+    val info=metadata
+    if(mode=="Browser download"&&!showFull&&mediaKind in listOf("Video","Audio")&&
+        !lowSpace&&duplicateCount==0&&valid&&info?.page!=true&&info?.error.isNullOrBlank()){
+        ModalBottomSheet(onDismissRequest=onDismiss,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)){
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=12.dp),
+                verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Icon(if(mediaKind=="Audio")Icons.Default.Headphones else Icons.Default.Movie,null,
+                        Modifier.size(28.dp),tint=MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)){
+                        Text(name.ifBlank{Uri.parse(initial).lastPathSegment.orEmpty().ifBlank{"Download"}},maxLines=2,
+                            overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
+                        Text(listOfNotNull(MediaSource110.extension(initial).uppercase(),info?.size?.takeIf{it>=0}?.let{VisualRules.bytes(it)},
+                            Uri.parse(initial).host).joinToString(" · "),style=MaterialTheme.typography.bodySmall,maxLines=2)
+                    }
+                    IconButton(onClick=onDismiss){Icon(Icons.Default.Close,"Close")}
+                }
+                if(info==null||checking)LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("Save to "+if(destination.isBlank())"app storage" else runCatching{DocumentsContract.getTreeDocumentId(Uri.parse(destination))}.getOrDefault("selected folder"),
+                    style=MaterialTheme.typography.bodyMedium,maxLines=2)
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text("Wi-Fi only",Modifier.weight(1f))
+                    Switch(wifi,{wifi=it},modifier=Modifier.semantics{contentDescription="Wi-Fi only"})
+                }
+                if(charging)Text("Starts while charging",style=MaterialTheme.typography.bodySmall)
+                Button(onClick={submit(false)},enabled=canDownload&&free>=0,modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)){
+                    Icon(Icons.Default.Download,null);Spacer(Modifier.width(8.dp))
+                    Text(if(mediaKind=="Audio")"Download audio" else "Download video")
+                }
+                TextButton(onClick={showFull=true},modifier=Modifier.fillMaxWidth()){Text("Edit download options")}
+            }
+        }
+        return
+    }
+    val shape=RoundedCornerShape(12.dp)''')
+p.write_text(s)

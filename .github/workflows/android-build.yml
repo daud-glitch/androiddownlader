@@ -231,6 +231,8 @@ jobs:
           s,n=re.subn(r'versionName\s*=\s*"[^"]+"', 'versionName = "1.1.0"',s,count=1); assert n==1
           p.write_text(s)
           PY
+      - name: Verify playback detection
+        run: node tests/player_probe.cjs
       - name: Verify controlled HTTP fixture
         run: python3 tests/test_http_fixture.py
       - uses: actions/setup-java@v5
@@ -320,3 +322,41 @@ jobs:
           name: DDownloader-debug
           path: source/**/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  ui-smoke:
+    needs: build
+    if: github.event_name == 'pull_request' && github.head_ref == 'dev/android-1.1-smart-download'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: DDownloader-debug
+          path: debug-apk
+      - name: Exercise queue, settings and browser on Android 11
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          image='system-images;android-30;google_apis;x86_64'
+          sdkmanager 'emulator' "$image"
+          echo no | avdmanager create avd -f -n dd_ui -k "$image" -d pixel_4
+          emulator @dd_ui -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot > /tmp/dd-emulator.log 2>&1 &
+          trap 'adb emu kill || true; tail -25 /tmp/dd-emulator.log' EXIT
+          timeout 180 adb wait-for-device
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb install -r "$(find debug-apk -name '*.apk' -print -quit)"
+          python3 tests/ui_smoke.py || { adb logcat -d -s AndroidRuntime:E; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-UI-screenshots
+          path: android-ui/*.png
+          if-no-files-found: warn

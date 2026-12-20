@@ -63,7 +63,7 @@ import java.net.URI
     if(search.isBlank())CleanGroup{
         Row(Modifier.heightIn(min=54.dp),verticalAlignment=Alignment.CenterVertically){
             Icon(Icons.Default.Wifi,null,Modifier.size(22.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Wi-Fi only",Modifier.weight(1f).padding(horizontal=14.dp))
+            Text("Wi-Fi only for new downloads",Modifier.weight(1f).padding(horizontal=14.dp))
             Switch(settings.wifi,onWifi)
         }
         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.45f))
