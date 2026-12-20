@@ -343,10 +343,21 @@ jobs:
           sudo chmod g+rw /dev/kvm
           image='system-images;android-30;google_apis;x86_64'
           sdkmanager 'emulator' "$image"
-          echo no | avdmanager create avd -f -n dd_ui -k "$image" -d pixel_4
-          emulator @dd_ui -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot > /tmp/dd-emulator.log 2>&1 &
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --force --name dd_ui --package "$image" --device pixel_4 --path "$ANDROID_AVD_HOME/dd_ui.avd" <<<no
+          test -f "$ANDROID_AVD_HOME/dd_ui.avd/config.ini"
+          if [ ! -f "$ANDROID_AVD_HOME/dd_ui.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/dd_ui.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/dd_ui.ini"
+          fi
+          emulator -list-avds | grep -Fx dd_ui
+          emulator -avd dd_ui -no-window -gpu software -no-audio -no-boot-anim -no-snapshot > /tmp/dd-emulator.log 2>&1 &
           trap 'adb emu kill || true; tail -25 /tmp/dd-emulator.log' EXIT
-          timeout 180 adb wait-for-device
+          sleep 6
+          kill -0 "$!"
+          timeout 125 adb wait-for-device
           timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
           adb shell input keyevent 82
           adb shell settings put global window_animation_scale 0
