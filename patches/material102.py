@@ -1,0 +1,43 @@
+"""Install the verified Material 3 / Connect source overlay after the existing 1.0.1 patch chain.
+
+The legacy source archive, engine, application ID for release, and prior patches remain untouched.
+"""
+from pathlib import Path
+import hashlib
+import shutil
+import re
+
+root = next(Path("source").rglob("MainActivity.kt")).parent
+overlay = Path("patches/material102")
+expected = {
+    "MainActivity.kt": "6549888b3e9237f3d12c446c769d75bd8c6b9296bdf5b6ef7f5dc63ee95b92ca",
+    "AppearanceOptions.kt": "468e77f35ec7674a352db02f73141b051e58488b064b5a7c86d7d7aa52f67f0c",
+    "RemoteConnect031.kt": "d6e591d162fd6c5101f8effdd1afe1847f6adfa7f799327173255460150c9fef",
+    "Browser.kt": "a13080a4502e631b3e49dc9255ee4d0865a72fb8131876ac6ef0bf90888e9f3f",
+    "UiOptions.kt": "8b5d643c86fc6321c1bd70c81cf95306a70944b306c60eccb39fe7bf166bb4b6",
+    "AdvancedDownloadEditor.kt": "a273757a52faa96bd48ee2bd9b4ee957dfbaf9a6157ec6895a9525ab5687576b",
+    "SettingsArchive.kt": "6f4618d71942b314166c1b1f351abd62a59bd35588d525a4d066ab23a0b42e8d",
+}
+for name, digest in expected.items():
+    p = root / name
+    assert hashlib.sha256(p.read_bytes()).hexdigest() == digest, f"Baseline changed: {name}. Rebase the overlay explicitly."
+for name in (*expected, "Material102.kt", "ConnectTransfers102.kt"):
+    shutil.copyfile(overlay / name, root / name)
+project=next(Path("source").rglob("app/build.gradle.kts")).parent.parent
+test=project/"app/src/test/java/com/ddownloader/app/Connect102Test.kt"
+test.parent.mkdir(parents=True,exist_ok=True)
+shutil.copyfile("tests/Connect102Test.kt",test)
+build=project/"app/build.gradle.kts"
+code=build.read_text()
+code,n=re.subn(r"versionCode\s*=\s*\d+","versionCode = 69",code,count=1);assert n==1
+code,n=re.subn(r'versionName\s*=\s*"[^"]+"','versionName = "1.0.2"',code,count=1);assert n==1
+# This is a side-by-side development APK, never a signed update to the installed public app.
+needle='buildTypes { getByName("release") { isMinifyEnabled = false } }'
+assert needle in code
+code=code.replace(needle,'buildTypes { getByName("debug") { applicationIdSuffix = ".dev" }; getByName("release") { isMinifyEnabled = false } }',1)
+build.write_text(code)
+manifest=project/"app/src/main/AndroidManifest.xml"
+content=manifest.read_text()
+assert 'android:label="DDownloader"' in content
+manifest.write_text(content.replace('android:label="DDownloader"','android:label="DDownloader Dev"',1))
+print("Material 3 / Connect 1.0.2 side-by-side development source ready")
