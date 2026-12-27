@@ -7,6 +7,9 @@ const open = document.querySelector("#open");
 const offers = document.querySelector("#offers");
 const key = "androidOfferFileLinks";
 let activeTab;
+const direct=document.querySelector("#direct");
+const formats=document.querySelector("#formats");
+const modeKey="androidDirectOpen", formatsKey="androidCaptureFormats";
 function syncOpen() {
   const href = rules.appLink(link.value.trim());
   if (href) { open.href = href; open.setAttribute("aria-disabled","false"); }
@@ -22,7 +25,12 @@ async function init() {
     [activeTab] = await browser.tabs.query({active:true,currentWindow:true});
     link.value = rules.valid(activeTab?.url) || "";
   } catch { status.textContent = "Paste a web link to share."; }
-  try { offers.checked = (await browser.storage.local.get(key))[key] === true; }
+  try {
+    const saved=await browser.storage.local.get([key,modeKey,formatsKey]);
+    offers.checked=saved[key]===true;
+    direct.checked=saved[modeKey]===true;
+    formats.value=[...(rules.parseFormats(saved[formatsKey]) ?? rules.parseFormats(rules.defaults))].join(", ");
+  }
   catch { offers.disabled = true; }
   syncOpen();
 }
@@ -33,6 +41,18 @@ offers.addEventListener("change", async () => {
     status.textContent = offers.checked ? "Direct-file offers enabled. Tap a file link on a web page." : "Direct-file offers disabled.";
   } catch { offers.checked = !offers.checked; status.textContent = "Unable to change the preference."; }
 });
+direct.addEventListener("change",async()=>{
+  try { await browser.storage.local.set({[modeKey]:direct.checked}); status.textContent=direct.checked?"Direct opening enabled when file offers are on.":"Choose app before opening."; }
+  catch { direct.checked=!direct.checked;status.textContent="Unable to save preference."; }
+});
+async function saveFormats(raw){
+  const selected=rules.parseFormats(raw);
+  if(!selected){status.textContent="Use up to 64 simple extensions, separated by commas.";return;}
+  try{formats.value=[...selected].join(", ");await browser.storage.local.set({[formatsKey]:formats.value});status.textContent="File formats saved. Match the app's settings too.";}
+  catch{status.textContent="Unable to save file formats.";}
+}
+document.querySelector("#save-formats").addEventListener("click",()=>saveFormats(formats.value));
+document.querySelector("#reset-formats").addEventListener("click",()=>saveFormats(rules.defaults));
 document.querySelector("#share").addEventListener("click", async () => {
   const url = rules.valid(link.value.trim());
   if (!url) { status.textContent = "Enter a valid HTTP or HTTPS link."; return; }

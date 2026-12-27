@@ -1,0 +1,9 @@
+# Product Polish & Performance Sprint 1 (P0)
+Android 1.0.2, QA-only. No Windows or public website changes.
+- Firefox Android: keep default opt-in direct file offers, optional direct app opening from trusted ordinary file anchor clicks, configurable extension list. Existing browser fallback remains visible. App still confirms every link. No interception of browser-owned download jobs, streaming extraction, or universal system interception. External app launch depends on browser/Android; use share fallback. Windows Firefox code unchanged; candidate unsigned.
+- Android Settings > Downloads & network > File capture: add/remove/clear extensions, restore defaults. Automatic caller metadata validated; local list accepts only matching direct file URL suffixes. Manual shares remain possible. The extension and Android maintain separate allowlists; configure both, no automatic sync claim.
+- Fresh install defaults to Light, saved existing dark preferences respected.
+- PC-to-Android receive: stage a hidden private file inside the library and atomically rename after exact byte count, rather than copying the entire completed temporary file again. Existing TLS/ETag checks, approvals and explicit selection stay intact. Only remaining bytes need space. Increased receive buffer to 256 KiB. Real speed benefit not measured, Android-to-PC protocol unchanged.
+- CI includes all earlier phase suites, focused format/receive rules, mocked Firefox click/format tests, lint, signed debug APK checks and test summary. Physical Firefox signed-extension test and local throughput in both directions are required.
+
+Sprint 2 after P0 verification: colorful Material 3 icons, splash (no artificial delay), About polish, settings and onboarding. Sprint 3: performance measurement, physical regression and release readiness.

@@ -6,7 +6,11 @@
   if (!android || window.top !== window || !globalThis.DDMobileFileRules) return;
   const rules = globalThis.DDMobileFileRules;
   const key = "androidOfferFileLinks";
+  const modeKey = "androidDirectOpen";
+  const formatsKey = "androidCaptureFormats";
   let enabled = false;
+  let directOpen = false;
+  let formats = rules.parseFormats(rules.defaults);
   let panel = null;
   let original = null;
   function close() {
@@ -15,9 +19,15 @@
     original = null;
   }
   try {
-    enabled = (await browser.storage.local.get(key))[key] === true;
+    const saved = await browser.storage.local.get([key,modeKey,formatsKey]);
+    enabled = saved[key] === true;
+    directOpen = saved[modeKey] === true;
+    formats = rules.parseFormats(saved[formatsKey]) ?? rules.parseFormats(rules.defaults);
     browser.storage.onChanged.addListener((changes, area) => {
-      if (area === "local" && key in changes) {
+      if (area !== "local") return;
+      if (modeKey in changes) directOpen = changes[modeKey].newValue === true;
+      if (formatsKey in changes) formats = rules.parseFormats(changes[formatsKey].newValue) ?? rules.parseFormats(rules.defaults);
+      if (key in changes) {
         enabled = changes[key].newValue === true;
         if (!enabled) close();
       }
@@ -92,12 +102,18 @@
   }
   document.addEventListener("click", event => {
     if (!enabled) return;
-    const match = rules.candidate(event);
+    const match = rules.candidate(event, formats);
     if (!match || !rules.appLink(match.url)) return;
     // Only opt-in, ordinary clicks on explicit file-like links. No interception
     // of forms, scripts, media streams, browser download events or other pages.
     event.preventDefault();
     event.stopImmediatePropagation();
     show(match);
+    // Only explicit opt-in, a trusted user click and an enabled known extension.
+    // The original browser choice remains visible if Android refuses external launch.
+    if (directOpen && rules.extension(match.url) && formats.has(rules.extension(match.url))) {
+      const handoff = rules.appLink(match.url, true);
+      if (handoff) try { location.assign(handoff); } catch {}
+    }
   }, true);
 })();

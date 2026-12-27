@@ -6,6 +6,12 @@
   <h1>DDownloader</h1>
   <label class="toggle"><input id="offers" type="checkbox"><span>Offer DDownloader on direct file links</span></label>
   <p class="hint" id="offer-status">Off by default. Turn on to choose DDownloader or Firefox when tapping an ordinary direct file link.</p>
+  <label class="toggle"><input id="direct" type="checkbox"><span>Open DDownloader directly on matching file links</span></label>
+  <label for="formats">Automatic file formats</label>
+  <textarea id="formats" maxlength="1024" rows="3" aria-label="File extensions"></textarea>
+  <button id="save-formats" class="secondary">Save file formats</button>
+  <button id="reset-formats" class="secondary">Restore defaults</button>
+  <p class="hint">Direct opening needs Android to allow external app links. Keep the same formats enabled in DDownloader settings. Unrecognized download buttons still use a confirmation choice.</p>
   <label for="link">File or page link</label>
   <input type="url" id="link" maxlength="8192" placeholder="https://…">
   <a id="open" class="primary" aria-disabled="true">Open DDownloader</a>
