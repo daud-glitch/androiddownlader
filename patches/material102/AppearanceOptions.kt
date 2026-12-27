@@ -58,8 +58,18 @@ internal object AppearancePrefs {
         ExtraToggle("Use wallpaper colors (Default accent)","ui_dynamic_color",false)
         Text("Unavailable in AMOLED mode. Choose Default accent to use the system palette.",style=MaterialTheme.typography.bodySmall)
     }
-    Text("Accent color",style=MaterialTheme.typography.titleMedium)
     SettingChoice("Accent",v.accent,listOf("Default","Blue","Teal","Purple","Orange")){AppearancePrefs.save(c,v.copy(accent=it))}
+    SettingsSlider("Text size (%)","Adjust the application text size.",v.scale,90,120){AppearancePrefs.save(c,v.copy(scale=it))}
+    val dashboardRevision by DashboardPrefs.revision.collectAsState()
+    val layout=remember(dashboardRevision,v){DashboardPrefs.mode(c)}
+    SettingChoice("Download layout",layout,listOf("Compact","Detailed","Grid")){DashboardPrefs.setMode(c,it)}
+    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Text("Show active speed chart",Modifier.weight(1f));Switch(remember(dashboardRevision){DashboardPrefs.graph(c)},{DashboardPrefs.setGraph(c,it)})}
+    TextButton(onClick={AppearancePrefs.save(c,AppearanceOptions());DashboardPrefs.setMode(c,"Compact");DashboardPrefs.setGraph(c,true)}){Text("Reset appearance preferences")}
+}
+
+@Composable internal fun CustomAccent102(){
+    val c=LocalContext.current
+    val v by AppearancePrefs.state.collectAsState()
     var hex by remember(v.accent){mutableStateOf(if(v.accent.startsWith("#"))v.accent else "#1765D6")}
     OutlinedTextField(hex,{hex=it},label={Text("Custom HEX accent")},singleLine=true,isError=!hex.matches(Regex("#[0-9A-Fa-f]{6}")),modifier=Modifier.fillMaxWidth())
     if(hex.matches(Regex("#[0-9A-Fa-f]{6}"))){
@@ -69,10 +79,4 @@ internal object AppearancePrefs {
         }
     }
     TextButton(enabled=hex.matches(Regex("#[0-9A-Fa-f]{6}")),onClick={AppearancePrefs.save(c,v.copy(accent=hex.uppercase()))}){Text("Apply custom color")}
-    SettingsSlider("Text size (%)","Adjust the application text size.",v.scale,90,120){AppearancePrefs.save(c,v.copy(scale=it))}
-    val dashboardRevision by DashboardPrefs.revision.collectAsState()
-    val layout=remember(dashboardRevision,v){DashboardPrefs.mode(c)}
-    SettingChoice("Download layout",layout,listOf("Compact","Detailed","Grid")){DashboardPrefs.setMode(c,it)}
-    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Text("Show active speed chart",Modifier.weight(1f));Switch(remember(dashboardRevision){DashboardPrefs.graph(c)},{DashboardPrefs.setGraph(c,it)})}
-    TextButton(onClick={AppearancePrefs.save(c,AppearanceOptions());DashboardPrefs.setMode(c,"Compact");DashboardPrefs.setGraph(c,true)}){Text("Reset appearance preferences")}
 }

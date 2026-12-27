@@ -247,7 +247,7 @@ jobs:
           cp "$APK" dev-release/DDownloader-v1.0.2-dev.apk
           "$BT/apksigner" verify --verbose --print-certs dev-release/DDownloader-v1.0.2-dev.apk
           "$BT/aapt" dump badging dev-release/DDownloader-v1.0.2-dev.apk | tee dev-release/APK-INFO.txt
-          grep -F "package: name='tech.ddowloader.www.dev' versionCode='69' versionName='1.0.2'" dev-release/APK-INFO.txt
+          grep -F "package: name='tech.ddowloader.www.dev' versionCode='70' versionName='1.0.2'" dev-release/APK-INFO.txt
           git rev-parse HEAD > dev-release/SOURCE-COMMIT.txt
           (cd dev-release; sha256sum DDownloader-v1.0.2-dev.apk > SHA256SUMS.txt; sha256sum -c SHA256SUMS.txt)
       - name: Save verified APK to an unpublished draft release

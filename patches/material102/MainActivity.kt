@@ -81,6 +81,17 @@ class MainActivity : ComponentActivity() {
     val stream = remember(context) { context.preferences.data.catch { if (it is IOException) emit(emptyPreferences()) else throw it }.map { Settings(it[themeKey] ?: "Dark", it[wifiKey] ?: true, it[connectionsKey] ?: 8) } }
     val settings by stream.collectAsState(initial = Settings())
     var page by rememberSaveable { mutableStateOf(Page.Downloads) }
+    var settingsOrigin by rememberSaveable { mutableStateOf(Page.Downloads) }
+    var settingsSection by rememberSaveable { mutableStateOf("") }
+    var settingsQuery by rememberSaveable { mutableStateOf("") }
+    var settingsParent by rememberSaveable { mutableStateOf("") }
+    var fileTool by rememberSaveable { mutableStateOf("") }
+    fun openSettings(){settingsOrigin=page;settingsSection="";settingsQuery="";settingsParent="";page=Page.Settings}
+    fun backSettings(){
+        if(settingsSection.isNotBlank()){settingsSection=settingsParent;settingsParent=""}
+        else if(settingsQuery.isNotBlank())settingsQuery=""
+        else page=settingsOrigin
+    }
     var downloadTab by rememberSaveable { mutableIntStateOf(0) }
     val tasks by Transfers.tasks.collectAsState()
     var fileType by rememberSaveable{mutableStateOf("Everything")}
@@ -99,6 +110,13 @@ class MainActivity : ComponentActivity() {
     val dynamic = remember(uiVersion){ExtraPrefs.bool(context,"ui_dynamic_color",false)}
     val colors = remember(context,dark,settings.theme,dynamic) { materialColors102(context,dark,settings.theme=="AMOLED",dynamic) }
     var offlineUrl by rememberSaveable { mutableStateOf("") }
+    fun navigateBack(){
+        when{
+            page==Page.Settings->backSettings()
+            page==Page.Files&&fileTool.isNotBlank()->{fileTool="";offlineUrl=""}
+            else->page=Page.Downloads
+        }
+    }
     val haptic = LocalHapticFeedback.current
     val appearance by AppearancePrefs.state.collectAsState()
     LaunchedEffect(Unit){AppearancePrefs.load(context)}
@@ -124,8 +142,8 @@ class MainActivity : ComponentActivity() {
         val primary=destinations.filter{it!=Page.Browser||nav.bottomBrowser}.filter{it!=Page.Files||nav.bottomFiles}
         val shown=if(primary.size<3)destinations else primary
         if(context.packageName=="tech.ddowloader.www") OfficialUpdateStartupHost()
-        androidx.activity.compose.BackHandler(enabled=page!=Page.Downloads&&!drawer.isOpen){page=Page.Downloads}
-        ModalNavigationDrawer(drawerState=drawer,gesturesEnabled=page!=Page.Browser&&nav.drawerGestures,drawerContent={
+        androidx.activity.compose.BackHandler(enabled=page!=Page.Downloads&&!drawer.isOpen){navigateBack()}
+        ModalNavigationDrawer(drawerState=drawer,gesturesEnabled=page!=Page.Browser&&page!=Page.Settings&&!(page==Page.Files&&fileTool.isNotBlank())&&nav.drawerGestures,drawerContent={
             ModalDrawerSheet(modifier=Modifier.widthIn(max=320.dp),drawerContainerColor=MaterialTheme.colorScheme.surface){
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     DrawerBrand()
@@ -136,7 +154,7 @@ class MainActivity : ComponentActivity() {
                     }
                     HorizontalDivider(Modifier.padding(vertical=8.dp))
                     val secondary=listOf(Page.Home,Page.Statistics,Page.Settings)
-                    secondary.forEach{item->NavigationDrawerItem(label={Text(if(item==Page.Home)"Dashboard" else item.title)},selected=page==item,icon={Icon(item.icon,null)},onClick={page=item;scope.launch{drawer.close()}})}
+                    secondary.forEach{item->NavigationDrawerItem(label={Text(if(item==Page.Home)"Dashboard" else item.title)},selected=page==item,icon={Icon(item.icon,null)},onClick={if(item==Page.Settings)openSettings() else page=item;scope.launch{drawer.close()}})}
                     if(nav.drawerFilters){
                         NavigationDrawerItem(label={Text("Torrents")},selected=page==Page.Downloads&&downloadTab==6,icon={Icon(Icons.Default.Hub,null)},onClick={fileType="Everything";downloadTab=6;page=Page.Downloads;scope.launch{drawer.close()}})
                         NavigationDrawerItem(label={Text("Scheduler")},selected=page==Page.Downloads&&downloadTab==7,icon={Icon(Icons.Default.Schedule,null)},onClick={fileType="Everything";downloadTab=7;page=Page.Downloads;scope.launch{drawer.close()}})
@@ -148,22 +166,23 @@ class MainActivity : ComponentActivity() {
             BoxWithConstraints(Modifier.fillMaxSize()){
                 val wide=maxWidth>=840.dp
                 Row(Modifier.fillMaxSize()){
-                    if(wide&&nav.bottomNav)NavigationRail(containerColor=MaterialTheme.colorScheme.surface){
+                    if(wide&&nav.bottomNav&&page!=Page.Settings&&!(page==Page.Files&&fileTool.isNotBlank()))NavigationRail(containerColor=MaterialTheme.colorScheme.surface){
                         Spacer(Modifier.height(12.dp))
                         shown.forEach{item->NavigationRailItem(selected=page==item,onClick={page=item},icon={Icon(item.icon,null)},label={Text(item.title)})}
                     }
                     Scaffold(modifier=Modifier.weight(1f),containerColor=MaterialTheme.colorScheme.background,topBar={
                         if(page!=Page.Browser||!nav.bottomNav)TopAppBar(title={
                             if(searching&&page==Page.Downloads) TextField(query,{query=it},placeholder={Text("Search downloads")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                            else Text(if(page==Page.Downloads)"DDownloader" else if(page==Page.Home)"Dashboard" else page.title,style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            else Text(if(page==Page.Downloads)"DDownloader" else if(page==Page.Home)"Dashboard" else if(page==Page.Settings)SettingsRoutes102.title(settingsSection) else if(page==Page.Files&&fileTool.isNotBlank())fileTool else page.title,style=MaterialTheme.typography.titleLarge,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         },navigationIcon={
-                            IconButton(onClick={if(page in destinations)scope.launch{drawer.open()} else page=Page.Downloads}){
-                                Icon(if(page in destinations)Icons.Default.Menu else Icons.Default.ArrowBack,if(page in destinations)"Open menu" else "Back to downloads")
+                            val canMenu=page in destinations&&!(page==Page.Files&&fileTool.isNotBlank())
+                            IconButton(onClick={if(canMenu)scope.launch{drawer.open()} else navigateBack()}){
+                                Icon(if(canMenu)Icons.Default.Menu else Icons.Default.ArrowBack,if(canMenu)"Open menu" else "Back")
                             }
                         },actions={
                             if(page==Page.Downloads&&nav.searchAction)IconButton(onClick={searching=!searching;if(!searching)query=""}){Icon(if(searching)Icons.Default.Close else Icons.Default.Search,if(searching)"Close search" else "Search downloads")}
                             if(page==Page.Downloads&&nav.browserAction&&(!nav.bottomNav||Page.Browser !in shown))IconButton(onClick={page=Page.Browser}){Icon(Icons.Default.Language,"Browser")}
-                            if(page!=Page.Settings)IconButton(onClick={page=Page.Settings}){Icon(Icons.Default.Settings,"Settings")}
+                            if(page!=Page.Settings&&!(page==Page.Files&&fileTool.isNotBlank()))IconButton(onClick={openSettings()}){Icon(Icons.Default.Settings,"Settings")}
                             if(page==Page.Downloads)Box{
                                 IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"Download options")}
                                 DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
@@ -175,7 +194,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.surface))
                     },bottomBar={
-                        if(!wide&&nav.bottomNav)NavigationBar(containerColor=MaterialTheme.colorScheme.surface){
+                        if(!wide&&nav.bottomNav&&page!=Page.Settings&&!(page==Page.Files&&fileTool.isNotBlank()))NavigationBar(containerColor=MaterialTheme.colorScheme.surface){
                             shown.forEach{item->NavigationBarItem(selected=page==item,onClick={page=item},icon={Icon(item.icon,null)},label={Text(item.title,maxLines=1,softWrap=false,style=MaterialTheme.typography.labelSmall)})}
                         }
                     },floatingActionButton={
@@ -183,23 +202,22 @@ class MainActivity : ComponentActivity() {
                     }){padding->
                         val body=Modifier.fillMaxSize().padding(padding)
                         when(page){
-                            Page.Browser -> BrowserScreen(browserHolder.value,body,onDownload={url->if(runCatching{java.net.URI(url).path.endsWith(".mpd",true)||java.net.URI(url).path.endsWith(".m3u8",true)}.getOrDefault(false)){offlineUrl=url;page=Page.Files}else{urls=url;addMode="Browser download"}})
+                            Page.Browser -> BrowserScreen(browserHolder.value,body,onDownload={url->if(runCatching{java.net.URI(url).path.endsWith(".mpd",true)||java.net.URI(url).path.endsWith(".m3u8",true)}.getOrDefault(false)){offlineUrl=url;fileTool="Offline media";page=Page.Files}else{urls=url;addMode="Browser download"}})
                             Page.Downloads -> Box(body,contentAlignment=Alignment.TopCenter){
                                 DownloadsScreen(tasks,settings.wifi,downloadTab,query,fileType,{fileType=it},Modifier.widthIn(max=900.dp).fillMaxSize()){downloadTab=it}
                             }
                             Page.Connect -> RemoteConnect031(onClose={page=Page.Downloads},modifier=body,embedded=true)
-                            else -> Box(body,contentAlignment=Alignment.TopCenter){Column(Modifier.widthIn(max=900.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                            else -> Box(body,contentAlignment=Alignment.TopCenter){val scroll=key(page,settingsSection,fileTool){rememberScrollState()};Column(Modifier.widthIn(max=900.dp).fillMaxSize().verticalScroll(scroll).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                                 when(page){
                                     Page.Home -> HomeScreen(tasks,onPage={page=it},onTorrent={downloadTab=6;page=Page.Downloads},onNotice={notice=it},onAdd={addMode=it;urls=""})
                                     Page.Statistics -> StatisticsPanel025()
-                                    Page.Files -> {
-                                        var section by rememberSaveable(offlineUrl){mutableIntStateOf(if(offlineUrl.isNotBlank())2 else 0)}
-                                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                            listOf("Library","Exports","Media").forEachIndexed{i,label->FilterChip(selected=section==i,onClick={section=i},label={Text(label)})}
-                                        }
-                                        when(section){0->FileLibraryPanel(tasks);1->CompletedFiles(tasks);else->{MediaPanel();OfflineMediaPanel(offlineUrl)}}
+                                    Page.Files -> when(fileTool){
+                                        "Browse device folder"->AuthorizedFolderPanel()
+                                        "Media conversion"->MediaPanel()
+                                        "Offline media"->OfflineMediaPanel(offlineUrl)
+                                        else->FileLibraryPanel(tasks,onTool={fileTool=it;if(it!="Offline media")offlineUrl=""})
                                     }
-                                    Page.Settings -> SettingsScreen(settings,onTheme={value->scope.launch{context.preferences.edit{it[themeKey]=value}}},onWifi={value->scope.launch{context.preferences.edit{it[wifiKey]=value}}},onConnections={value->scope.launch{context.preferences.edit{it[connectionsKey]=value}}},restore={b->context.preferences.edit{it[themeKey]=b.theme;it[wifiKey]=b.wifi;it[connectionsKey]=b.connections};AdvancedPrefs.put(context,"concurrent",b.concurrent);AdvancedPrefs.put(context,"global",b.global);PrivacyPrefs.set(context,b.tracker)})
+                                    Page.Settings -> key(settingsSection){SettingsScreen102(settings,settingsSection,settingsQuery,{settingsQuery=it},{id->settingsParent=if(settingsSection=="advanced")"advanced" else "";settingsSection=id},onTheme={value->scope.launch{context.preferences.edit{it[themeKey]=value}}},onWifi={value->scope.launch{context.preferences.edit{it[wifiKey]=value}}},onConnections={value->scope.launch{context.preferences.edit{it[connectionsKey]=value}}},restore={b->context.preferences.edit{it[themeKey]=b.theme;it[wifiKey]=b.wifi;it[connectionsKey]=b.connections};AdvancedPrefs.put(context,"concurrent",b.concurrent);AdvancedPrefs.put(context,"global",b.global);PrivacyPrefs.set(context,b.tracker)})}
                                     else -> Unit
                                 }
                             }}
@@ -290,184 +308,6 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.weight(1f)){DownloadRow102(t,t.id in selection,{selecting=true;selection=if(t.id in selection)selection-t.id else selection+t.id}){TransferCard(t)}}
                 }
             }
-        }
-    }
-}
-@Composable private fun SettingsScreen(settings: Settings, onTheme: (String) -> Unit, onWifi: (Boolean) -> Unit, onConnections: (Int) -> Unit, restore: suspend (BackupSettings)->Unit) {
-    val c=LocalContext.current
-    var search by rememberSaveable { mutableStateOf("") }
-    var section by rememberSaveable { mutableStateOf("") }
-    var showMoreSettings by rememberSaveable { mutableStateOf(false) }
-    val categories=listOf(
-        Triple("General","Startup and application behavior","keep screen awake version"),
-        Triple("Downloads","Connections, queue and recovery","connections concurrent queue retry timeout bandwidth charging default task speed"),
-        Triple("Network","Network restrictions and data usage","wifi mobile data"),
-        Triple("Browser","Navigation and website display","text zoom image loading homepage search engine address toolbar cookies javascript history tabs"),
-        Triple("Media & Conversion","Media detection and output formats","video audio hls dash mp4 mp3 parallel"),
-        Triple("Torrents","Bandwidth and seeding defaults","torrent upload download bandwidth seeding ratio"),
-        Triple("Storage","File library and layout","file grid list sorting library"),
-        Triple("Notifications","Android notification preferences","notification alerts sound vibration"),
-        Triple("Scheduler","Scheduled transfer conditions","schedule charging wifi delay"),
-        Triple("Appearance","Themes, colors and layout","theme light dark AMOLED system accent color text size compact layout radius corners density monochrome typography one handed navigation progress status preset"),
-        Triple("Media Player","Playback preferences","playback subtitles speed"),
-        Triple("Privacy and backup","Protection and original settings backup","tracker blocking export restore settings"),
-        Triple("Backup & Restore","Backup scope and limitations","backup restore export import"),
-        Triple("Advanced","Device and application diagnostics","diagnostics memory battery"),
-        Triple("About","Application information","developer version package")
-    )
-    val uxRevision by SettingsUX027.revision.collectAsState()
-    val allCategories=categories+listOf(
-        Triple("Navigation","Sidebar, toolbar and gestures","menu toolbar bottom navigation gestures shortcuts"),
-        Triple("Performance","Memory and resource usage","lite balanced enhanced RAM cache speed")
-    )
-    val groups=listOf(
-        "APPLICATION" to listOf("General","Appearance","Navigation"),
-        "DOWNLOADS" to listOf("Downloads","Network","Scheduler","Torrents"),
-        "BROWSER & FILES" to listOf("Browser","Storage","Media & Conversion","Media Player"),
-        "SYSTEM" to listOf("Notifications","Performance","Privacy and backup","Backup & Restore","Advanced","About")
-    )
-    androidx.activity.compose.BackHandler(enabled=section.isNotEmpty()||search.isNotBlank()){
-        if(section.isNotEmpty())section="" else search=""
-    }
-    if(section.isBlank()){
-        OutlinedTextField(search,{search=it},placeholder={Text("Search settings")},leadingIcon={Icon(Icons.Default.Search,null)},trailingIcon={if(search.isNotBlank())IconButton(onClick={search=""}){Icon(Icons.Default.Close,"Clear search")}},singleLine=true,modifier=Modifier.fillMaxWidth())
-        val essential=setOf("Downloads","Network","Appearance","Storage","Browser","Notifications","About")
-        var found=false
-        groups.forEach{(heading,names)->
-            val visible=names.mapNotNull{n->allCategories.firstOrNull{it.first==n}}.filter{(showMoreSettings||search.isNotBlank()||it.first in essential)&&settingsMatch(search,it.first,it.second,it.third,ProfileRules027.synonyms(it.first))}
-            if(visible.isNotEmpty()){
-                found=true
-                Text(heading,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(top=8.dp))
-                Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
-                    visible.forEachIndexed{index,(name,description,_)->
-                        if(index>0)HorizontalDivider(Modifier.padding(start=56.dp),color=MaterialTheme.colorScheme.outlineVariant)
-                        Surface(onClick={section=name;search=""},modifier=Modifier.fillMaxWidth().heightIn(min=60.dp),color=MaterialTheme.colorScheme.surface){
-                            Row(Modifier.padding(horizontal=14.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                                Icon(SettingsMenu031.icon(name),null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(24.dp))
-                                Column(Modifier.weight(1f)){
-                                    Text(SettingsMenu031.label(name),style=MaterialTheme.typography.bodyLarge)
-                                    Text(description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Icon(Icons.Default.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if(search.isBlank())OutlinedButton(onClick={showMoreSettings=!showMoreSettings},modifier=Modifier.fillMaxWidth()){
-            Text(if(showMoreSettings)"Show essential settings" else "Show all settings")
-        }
-        if(!found)Feedback028("No matching settings","Try a different search term.")
-    }else{
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            IconButton(onClick={section=""}){Icon(Icons.Default.ArrowBack,"All settings")}
-            Text(SettingsMenu031.label(section),style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
-        }
-        HorizontalDivider()
-        key(section){
-            val name=section
-            when(name){
-            "Appearance" -> {
-                SettingChoice("Theme",settings.theme,listOf("System","Light","Dark","AMOLED"),onTheme)
-                AppearanceOptionsPanel()
-                AdvancedStylePanel019(onTheme)
-                
-                
-                
-            }
-            "Downloads" -> {
-                DownloadProfiles027(settings,onConnections)
-                PresetNumber026("Connections per download","connections",settings.connections,8,1,32){onConnections(it);SettingsUX027.changed(c,"Connections per download")}
-                key(uxRevision){AdvancedSettingsPanel()}
-                ExtraNumber("Retry attempts per segment","retries",3,1,10)
-                ExtraNumber("Connection timeout (seconds)","connect",15,5,120)
-                ExtraNumber("Read timeout (seconds)","read",15,5,120)
-                ExtraNumber("Default individual speed limit (KiB/s)","default_task_limit",0,0,100000)
-                ExtraToggle("Default charging-only downloads","default_charging",false)
-                ExtraNumber("Retry interval (seconds; increases per attempt)","retry_delay",1,1,60)
-                ExtraNumber("Default priority (0 low, 1 normal, 2 high)","default_priority",1,0,2)
-                Text("Duplicate filenames are automatically numbered.")
-                DestinationPanel()
-                Text("HTTP controls apply to new connections; queue limits apply to newly started tasks.",style=MaterialTheme.typography.bodySmall)
-            }
-            "Network" -> {
-                Row(verticalAlignment=Alignment.CenterVertically){Text("Wi-Fi only for new downloads",Modifier.weight(1f));Switch(settings.wifi,onWifi)}
-                Text("Mobile data may incur charges when Wi-Fi only is off.")
-                var network by remember { mutableStateOf("") }
-                ExtraToggle("Require unmetered network for HTTP downloads","unmetered_http",false)
-                ExtraNumber("Daily metered HTTP limit (MiB; 0 unlimited)","metered_budget",0,0,100000)
-                TextButton(onClick={network=DownloadInspection.network(c)+" · Metered HTTP payload today: "+(HttpBudget.used(c)/1048576)+" MiB"}){Text("Check active network")}
-                if(network.isNotBlank())Text(network)
-                Text("Bandwidth and concurrency controls are under Downloads.")
-            }
-            "Browser" -> {
-                ExtraNumber("Page text zoom (%)","zoom",100,75,200)
-                ExtraToggle("Load website images","images",true)
-                BrowserOptionsPanel()
-                BrowserExtendedPanel()
-                ToolbarSettingsPanel()
-                Text("Browser preferences apply to newly created tabs. Secure connection checks remain enabled.",style=MaterialTheme.typography.bodySmall)
-            }
-            "Torrents" -> {
-                ExtraNumber("Default torrent download limit (KiB/s; 0 unlimited)","torrent_down",0,0,100000)
-                ExtraNumber("Default torrent upload limit (KiB/s)","torrent_up",128,1,100000)
-                ExtraNumber("Default seeding ratio (0 stops at completion)","torrent_ratio",0,0,10)
-                ExtraNumber("Concurrent torrent jobs","torrent_jobs",3,1,3)
-                ExtraNumber("Peer connection limit per torrent","torrent_peers",50,5,200)
-                ExtraNumber("Seeding time limit in minutes (0 unlimited)","torrent_seed_minutes",0,0,10080)
-                ExtraToggle("Enable DHT metadata discovery","torrent_dht",true)
-                ExtraToggle("Enable local peer discovery","torrent_lsd",false)
-                ExtraToggle("Prefer sequential piece downloading","torrent_sequential",false)
-                Text("Discovery and sequential preferences apply when a torrent session starts. Only use torrents you have permission to share.")
-                Text("Defaults apply to newly added torrents. Upload may occur during download.",style=MaterialTheme.typography.bodySmall)
-            }
-            "Storage" -> {
-                ExtraToggle("Default file grid view","file_grid",false)
-                ExtraToggle("Reverse file sorting","file_descending",false)
-                ExtraToggle("Automatically organize exported files into category folders","category_folders",false)
-                ExtraNumber("Minimum free storage reserve (MiB)","storage_reserve",128,0,32768)
-                StorageToolsPanel()
-                Text("Files remain in the managed library; use the Android folder picker to export.",style=MaterialTheme.typography.bodySmall)
-            }
-            "Media & Conversion" -> {
-                MediaExtendedPanel()
-                MediaQualityPanel()
-            }
-            "Notifications" -> {
-                NotificationOptionsPanel()
-                TextButton(onClick={
-                    runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,c.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                }){Text("Open Android notification settings")}
-            }
-            "Scheduler" -> {
-                SchedulerOptionsPanel()
-            }
-            "Media Player" -> PlayerOptionsPanel()
-            "Backup & Restore" -> ComprehensiveBackupPanel(settings,restore)
-            "Advanced" -> {
-                Text("Android API: "+android.os.Build.VERSION.SDK_INT)
-                val am=c.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-                val info=android.app.ActivityManager.MemoryInfo()
-                var memory by remember { mutableStateOf("") }
-                TextButton(onClick={am.getMemoryInfo(info);memory="Available device memory: "+(info.availMem/1048576)+" MiB / "+(info.totalMem/1048576)+" MiB"}){Text("Read device memory snapshot")}
-                if(memory.isNotBlank())Text(memory)
-                Text("This is device-wide available memory, not application PSS or a performance benchmark.",style=MaterialTheme.typography.bodySmall)
-                DiagnosticsExportPanel()
-            }
-            "About" -> AboutDetailsPanel()
-            "Privacy and backup" -> PrivacyDetailsPanel()
-            "General" -> {
-                ExtraToggle("Keep screen awake while app is open","awake",false)
-                Text("DDownloader "+c.packageManager.getPackageInfo(c.packageName,0).versionName);Text("by Muhammad Daud")
-                Text("Additional browser and general preferences are stored locally; the current backup format covers original settings only.",style=MaterialTheme.typography.bodySmall)
-            }
-            "Navigation" -> {
-        key(UiPrefs.version.collectAsState().value){UiOptionsPanel()}
-        GestureSettings022()
-    }
-    "Performance" -> PerformancePanel023()
-}
         }
     }
 }

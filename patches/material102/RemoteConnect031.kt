@@ -147,6 +147,8 @@ internal class Remote031(val base: String, val pin: String, val token: String = 
                 c.setRequestProperty("Range","bytes=$offset-");c.setRequestProperty("If-Range",knownTag)
             }
             val code=c.responseCode
+            if(code==404||code==410)throw java.io.IOException("This file is no longer available on the PC. Refresh Connect and send it again.")
+            if(code==401||code==403)throw java.io.IOException("PC refused the file offer. Pair again or ask the PC to send it again.")
             val tag=c.getHeaderField("ETag").orEmpty()
             require(tag.isNotBlank()){"PC did not provide a file identity."}
             if(complete){
@@ -576,8 +578,7 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
                                 Button(enabled=!transfer.working&&approved&&connected&&transfer.uploads.any{!it.done},onClick={transfer.send()},modifier=Modifier.fillMaxWidth()){
                                     Text(if(transfer.uploads.any{!it.done&&it.id!=null})"Resume sending" else "Send selected files")
                                 }
-                                if(transfer.working)TextButton(onClick={transfer.pause()}){Text("Pause transfer")}
-                                else if(transfer.uploads.any{!it.done})TextButton(onClick={transfer.discardUploads()}){Text("Clear pending sends")}
+                                if(!transfer.working&&transfer.uploads.any{!it.done})TextButton(onClick={transfer.discardUploads()}){Text("Clear pending sends")}
                             }
                             RemoteCard031{
                                 Row(verticalAlignment=Alignment.CenterVertically){
@@ -585,7 +586,7 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
                                     Spacer(Modifier.width(10.dp))
                                     Text("Receive from PC",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
                                 }
-                                Text("On your computer, select this phone and Send files. Received files save to your Files library.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                                Text("On your computer, select this phone and Send files. Received files appear in Files.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
                                 if(files.isEmpty())Text("No incoming offers",style=MaterialTheme.typography.bodyMedium)
                                 files.forEach{x->
                                     HorizontalDivider(color=colors.outlineVariant)
@@ -606,7 +607,7 @@ private fun JSONArray?.rows():List<JSONObject> = if(this==null)emptyList() else 
                             if(transfer.status.isNotBlank())RemoteCard031{
                                 if(transfer.working)LinearProgressIndicator(Modifier.fillMaxWidth())
                                 Text(transfer.status,style=MaterialTheme.typography.bodyMedium)
-                                if(transfer.working)Text("Keep DDownloader running while files transfer.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                                if(transfer.working){TextButton(onClick={transfer.pause()}){Text("Pause transfer")};Text("Keep DDownloader running while files transfer.",style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)}
                             }
                         }
                     }

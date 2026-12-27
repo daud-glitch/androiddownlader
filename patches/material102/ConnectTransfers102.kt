@@ -27,6 +27,20 @@ internal object ConnectRules102 {
         require(id.matches(Regex("[0-9a-f]{32}"))){"Invalid transfer ID"}
         return id
     }
+    // Windows emits "get/<id>/<key>/<name>" (relative to its root). Older clients may
+    // provide a leading slash. Normalize only this exact route, never an arbitrary URL.
+    fun offerPath(id:String,raw:String):String? {
+        if(!id.matches(Regex("[0-9a-f]{16}")))return null
+        val path=if(raw.startsWith("get/"))"/"+raw else raw
+        val match=Regex("^/get/([0-9a-f]{16})/([0-9a-f]{32})/((?:[A-Za-z0-9._~-]|%[0-9A-Fa-f]{2})+)$").matchEntire(path)?:return null
+        if(match.groupValues[1]!=id)return null
+        val segment=match.groupValues[3]
+        if(segment=="."||segment==".."||segment.contains(Regex("%(?:2[fF]|5[cC]|00|0[dD]|0[aA])")))return null
+        // Reject a percent-encoded dot traversal segment, while accepting normal names with spaces/Unicode.
+        val dots=segment.replace(Regex("%2[eE]"),".")
+        if(dots=="."||dots=="..")return null
+        return path
+    }
     fun rangeMatches(header:String?,offset:Long,total:Long):Boolean {
         return offset in 0 until total && header=="bytes $offset-${total-1}/$total"
     }
@@ -82,7 +96,7 @@ internal class ConnectTransfers102(context:Context,private val remote:Remote031)
             try{block()}
             catch(e:CancellationException){throw e}
             catch(e:Exception){status=e.message?.take(180)?:"Transfer interrupted. Retry when the PC is available."}
-            finally{working=false}
+            finally{uploads=uploads.map{it.copy(rate=0)};incoming=incoming?.copy(rate=0);working=false}
         }
     }
     private fun setUpload(entry:Upload102){uploads=uploads.map{if(it.key==entry.key)entry else it}}
@@ -212,21 +226,21 @@ internal class ConnectTransfers102(context:Context,private val remote:Remote031)
         if(working)return
         val id=offer.optString("id")
         val size=offer.optLong("size",-1)
-        val path=offer.optString("url")
+        val path=ConnectRules102.offerPath(id,offer.optString("url"))
         val name=offer.optString("name","File")
-        if(id.isBlank()||size<0||!path.startsWith("/get/")){status="Invalid offer";return}
+        if(size<0||path==null){status="This file offer is invalid. Refresh Connect and ask the PC to send it again.";return}
         if(id in received){acknowledge(id);return}
         if(incoming!=null&&incoming?.id!=id&&!incoming!!.saved){status="Resume or discard the current receive first.";return}
         launch{
             var row=incoming?.takeIf{it.id==id}?:withContext(Dispatchers.IO){Receive102(id,name,size,path,newPart())}
             if(row.saved){acknowledgeInternal(id);return@launch}
             require(row.size==size && row.path==path){"Offer changed. Discard partial receive and choose it again."}
+            incoming=row // retain the part for cleanup/retry, including insufficient storage errors
             withContext(Dispatchers.IO){
                 val free=android.os.StatFs(cache.path).availableBytes
                 require(size<=free && size-row.part.length()<=free-size){"Not enough free space for receive and final file."}
             }
-            incoming=row
-            status="Receiving into the DDownloader file library…"
+            status="Receiving into Files…"
             val finished=withContext(Dispatchers.IO){
                 remote.readOffer(row.path,row.size,row.part,row.etag,pause){offset,etag,rate->
                     row=row.copy(offset=offset,etag=etag,rate=rate)
@@ -239,13 +253,13 @@ internal class ConnectTransfers102(context:Context,private val remote:Remote031)
             incoming=row.copy(saved=true,offset=size,rate=0)
             received=(listOf(id)+received.filter{it!=id}).take(50).toSet();storeList(ackKey,received.toList())
             log("Received · "+saved.name)
-            status="Saved to Files · Library"
+            status="Saved to Files"
             try{acknowledgeInternal(id)}catch(e:Exception){if(e is CancellationException)throw e;status="Saved locally. Refresh and tap Done to acknowledge on PC."}
         }
     }
     private suspend fun acknowledgeInternal(id:String){
         withContext(Dispatchers.IO){remote.api("sent/done",JSONObject().put("id",id))}
-        status="Saved to Files · Library"
+        status="Saved to Files"
     }
     private fun acknowledge(id:String){launch{acknowledgeInternal(id)}}
     fun discardReceive(){

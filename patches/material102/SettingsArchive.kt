@@ -125,8 +125,13 @@ internal object SettingsArchive {
     var archived by remember{mutableStateOf(false)}
     TextButton(onClick={archived=!archived}){Text(if(archived)"Hide archived history" else "View restored history")}
     if(archived){val arr=runCatching{JSONArray(c.getSharedPreferences("archive_history",0).getString("rows","[]"))}.getOrDefault(JSONArray());Text(arr.length().toString()+" archived entries");for(i in 0 until minOf(arr.length(),100)){val row=arr.getJSONObject(i);Text(row.optString("name")+" · "+row.optString("state")+" · "+row.optLong("bytes")/1024+" KiB")}}
-    Text("Reset individual categories",style=MaterialTheme.typography.titleMedium)
-    (SettingsArchive.categories.keys+listOf("Appearance","Core settings")).forEach{category->TextButton(enabled=!busy,onClick={reset=category}){Text("Reset "+category)}}
+    var resetMenu by remember{mutableStateOf(false)}
+    Box{
+        OutlinedButton(enabled=!busy,onClick={resetMenu=true},modifier=Modifier.fillMaxWidth()){Text("Reset a settings category")}
+        DropdownMenu(expanded=resetMenu,onDismissRequest={resetMenu=false}){
+            (SettingsArchive.categories.keys+listOf("Appearance","Core settings")).forEach{category->DropdownMenuItem(text={Text(category)},onClick={resetMenu=false;reset=category})}
+        }
+    }
     reset?.let{category->AlertDialog(onDismissRequest={reset=null},title={Text("Reset "+category+"?")},text={Text("Only preferences in this category will be reset. Files and tasks are preserved.")},confirmButton={TextButton(onClick={reset=null;scope.launch{if(category=="Core settings")restore(BackupSettings("Dark",true,8,2,0,true))else SettingsArchive.reset(c,category);msg="Reset completed. Restart the app to reload."}}){Text("Reset")}},dismissButton={TextButton(onClick={reset=null}){Text("Cancel")}})}
     var factory by remember{mutableStateOf(false)}
     TextButton(onClick={factory=true}){Text("Factory reset via Android settings",color=MaterialTheme.colorScheme.error)}
