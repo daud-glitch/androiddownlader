@@ -1,0 +1,11 @@
+# Product Polish & Performance Sprint 3
+Continues from the passed Sprint 2, Android v1.0.2, draft QA only.
+
+- Connect History shows last actual completed send and receive measurements during the active app process: file size, measured bytes, elapsed payload I/O time and average, preparation/finalization duration. Uses monotonic timing, not theoretical Wi-Fi speed. Chunks lost before acknowledgement can reduce measured coverage; retries may repeat measured bytes; zero-byte payloads show unavailable rate. Paused time between attempts excluded. Not persisted as telemetry.
+- Reduce concurrent status requests while a selected transfer runs and stop passive Connect polling when the activity goes to background. Existing transfer job is not stopped by the polling change; no new background service or cross-process resume guarantee. Resume and new requests still require exact authenticated offers and PC approvals. Increase local upload staging buffer, retaining existing Windows chunk limits.
+- Diagnostics reports measured activity creation-to-first-draw duration, not cold launch process duration. Existing native splash has no artificial delay; actual startup and battery testing remain physical QA items.
+- Receive finalization validates byte count, hidden-stage location and non-existing destination; actual local JVM tests exercise rename, exact bytes, and rejection without deleting files. Existing pinned HTTPS/ETag and authorized file workflow unchanged.
+- CI includes all prior suites, new performance rule and real temporary-file tests, Firefox tests, lint, build identity and test summary.
+
+## Physical QA before public release
+Use a permitted 100–200 MiB local test file in both directions with PC/mobile on the same Wi-Fi; record per-direction measured payload rate, preparation/finalization, file size/hash, and actual wall time. Repeat 2.4/5 GHz if available and compare to Phase 7 baseline. Try interruption/resume, screen off/background, revoke, expiry, storage pressure, zero-byte file and disconnect. Test Firefox signed candidate, nonmatching format fallback, fresh Light theme and actual splash, large fonts, rotation and tablet; measure activity draw, RAM and battery using device tools. No physical measurements or speedup claim yet. No change to Windows or public store listings.
