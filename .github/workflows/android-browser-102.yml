@@ -4,7 +4,7 @@ on:
     branches: ['dev/android-v1.0.2-browser-integration']
     paths: ['.github/workflows/android-browser-102.yml', 'patches/browser_share102.py', 'patches/BrowserShare102.kt', 'tests/BrowserShare102Test.kt', 'mobile-extension/**']
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: android-browser-integration-102
   cancel-in-progress: false
@@ -224,6 +224,20 @@ jobs:
           python3 -m json.tool mobile-extension/manifest.json >/dev/null
           (cd mobile-extension; zip -q -r ../DDownloader-Mobile-1.0.2.xpi .)
           unzip -t DDownloader-Mobile-1.0.2.xpi
+      - name: Use a separate QA app identity
+        run: |
+          python3 - <<'PYQA'
+          from pathlib import Path
+          build = next(Path("source").rglob("app/build.gradle.kts"))
+          code = build.read_text()
+          needle = 'buildTypes { getByName("release") { isMinifyEnabled = false } }'
+          assert code.count(needle) == 1
+          build.write_text(code.replace(needle, 'buildTypes { getByName("debug") { applicationIdSuffix = ".browserqa" }; getByName("release") { isMinifyEnabled = false } }', 1))
+          manifest = next(Path("source").rglob("app/src/main/AndroidManifest.xml"))
+          code = manifest.read_text()
+          assert code.count('android:label="DDownloader"') == 1
+          manifest.write_text(code.replace('android:label="DDownloader"', 'android:label="DDownloader QA"', 1))
+          PYQA
       - name: Verify controlled HTTP fixture
         run: python3 tests/test_http_fixture.py
       - uses: actions/setup-java@v5
@@ -242,3 +256,43 @@ jobs:
       - run: |
           cd "$(dirname "$(find source -name settings.gradle.kts -print -quit)")"
           gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --stacktrace
+      - name: Verify test APK and companion package
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT="$(dirname "$(find source -name settings.gradle.kts -print -quit)")"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BT="$SDK_ROOT/build-tools/35.0.0"
+          APK="$(find "$PROJECT/app/build/outputs/apk/debug" -name '*.apk' -print -quit)"
+          test -n "$APK"
+          mkdir -p qa-release
+          cp "$APK" qa-release/DDownloader-v1.0.2-Browser-QA.apk
+          cp DDownloader-Mobile-1.0.2.xpi qa-release/
+          "$BT/apksigner" verify --verbose --print-certs qa-release/DDownloader-v1.0.2-Browser-QA.apk
+          "$BT/aapt" dump badging qa-release/DDownloader-v1.0.2-Browser-QA.apk > qa-release/APK-INFO.txt
+          grep -F "package: name='tech.ddowloader.www.browserqa' versionCode='70' versionName='1.0.2'" qa-release/APK-INFO.txt
+          grep -Fx "application-label:'DDownloader QA'" qa-release/APK-INFO.txt
+          git rev-parse HEAD > qa-release/SOURCE-COMMIT.txt
+          (cd qa-release; sha256sum *.apk *.xpi > SHA256SUMS.txt; sha256sum -c SHA256SUMS.txt)
+      - name: Save test files to unpublished QA draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "daud-glitch/androiddownlader"
+          test "$GITHUB_REF" = "refs/heads/dev/android-v1.0.2-browser-integration"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          TAG="qa-android-1.0.2-browser-${GITHUB_SHA:0:8}"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "DDownloader Android 1.0.2 Browser Integration QA" --notes "Test APK only. Installs alongside the public Android app using a separate application identity. Confirm browser sharing from Android browsers on a physical device before the production release. The mobile Firefox companion needs Mozilla review/signing for normal installation." qa-release/*
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/ddm-browser-drafts.json"
+          python3 - "$RUNNER_TEMP/ddm-browser-drafts.json" "$TAG" <<'PYVERIFY'
+          import json,sys,pathlib,os
+          r=next(x for x in json.load(open(sys.argv[1])) if x["tag_name"]==sys.argv[2])
+          assert r["draft"] and r["target_commitish"]==os.environ["GITHUB_SHA"]
+          for f in pathlib.Path("qa-release").iterdir():
+              a=next(x for x in r["assets"] if x["name"]==f.name)
+              assert a["state"]=="uploaded" and a["size"]==f.stat().st_size
+              print("VERIFIED_ASSET",f.name,a["size"],a["browser_download_url"])
+          print("QA_DRAFT_URL",r["html_url"])
+          PYVERIFY
