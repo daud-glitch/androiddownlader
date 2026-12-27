@@ -1,0 +1,8 @@
+# Product Polish & Performance Sprint 2 (UI/UX)
+Based on passed Sprint 1; Android v1.0.2; fresh install Light. Existing theme selections, dynamic colors, download/Connect engine and Firefox candidate retained.
+
+- Semantic Material 3 icons use distinct, high-contrast accent pairs on default light/dark surfaces for navigation drawer, bottom bar, tablet rail, settings and compact downloads. Existing state labels and selection indicators remain. Light surface colors refined; system bar icon appearance now follows the active app theme.
+- Replaced the prior blank platform splash icon with a padded original brand drawable and a pale blue background. Removed the second artificial 1.5-second startup screen; normal Android splash remains. No measured startup benchmark claim.
+- About: original logo and installed version, author, functional official website link, existing production update controls, and collapsible existing third-party license notices. No package name exposed in About. QA-only update-disabled message limited to test app.
+- Browser settings include concise supported handoff instructions. File format settings show active count and preview, with explicit edit/save/cancel, clear and defaults. Existing preferences and handoff rules are unchanged. Empty download list explains how to begin.
+- Added JVM tests for semantic color distinction and contrast against default light/dark surfaces; existing regression suites still required. Native splash shape, layout, dynamic/custom themes, large text, tablet, About actions, and actual device performance require visual/device QA. No Windows, public release or Firefox code changes.
