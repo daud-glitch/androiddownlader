@@ -1,0 +1,181 @@
+    // Ordinary HTTP files only. Bind each connection to the selected Android network.
+    private fun selectedNetwork(t:Transfer):android.net.Network {
+        if(Transfers.tasks.value.none{it.id==t.id&&it.state=="Active"})throw CancellationException("Download paused or cancelled")
+        val cm=context.getSystemService(ConnectivityManager::class.java)
+        val network=cm.activeNetwork?:throw NetworkWaitPhase4("Waiting for an allowed network")
+        if(!transferEligible(context,t)||cm.activeNetwork!=network)throw NetworkWaitPhase4("Waiting for an allowed network or charging condition")
+        return network
+    }
+    private var httpNetworkAt=Long.MIN_VALUE
+    private var httpNetworkSnapshot:android.net.Network?=null
+    private var httpNetworkAllowed=false
+    @Synchronized private fun checkHttpNetwork(t:Transfer,network:android.net.Network) {
+        if(Transfers.tasks.value.none{it.id==t.id&&it.state=="Active"})throw CancellationException("Download paused or cancelled")
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(httpNetworkAt==Long.MIN_VALUE||now-httpNetworkAt>=250L||httpNetworkSnapshot!=network){
+            httpNetworkSnapshot=context.getSystemService(ConnectivityManager::class.java).activeNetwork
+            httpNetworkAllowed=httpNetworkSnapshot!=null&&transferEligible(context,t)
+            httpNetworkAt=now
+        }
+        if(httpNetworkSnapshot!=network)throw NetworkHandoverPhase4()
+        if(!httpNetworkAllowed)throw NetworkWaitPhase4("Waiting for an allowed network or charging condition")
+    }
+    private fun httpConnection(t:Transfer,network:android.net.Network,range:String?=null,validator:String=""):HttpURLConnection {
+        checkHttpNetwork(t,network)
+        return (network.openConnection(URL(t.url)) as HttpURLConnection).apply{
+            connectTimeout=ExtraPrefs.int(context,"connect",15,5,120)*1000
+            readTimeout=ExtraPrefs.int(context,"read",15,5,120)*1000
+            instanceFollowRedirects=true
+            setRequestProperty("Accept-Encoding","identity")
+            range?.let{setRequestProperty("Range",it)}
+            if(validator.isNotEmpty())setRequestProperty("If-Range",validator)
+        }
+    }
+    private suspend fun paceHttp(pacer:Pacer,bytes:Int,taskCap:Int,globalCap:Int) {
+        if(taskCap>0&&globalCap>0)coroutineScope {
+            launch{globalPacer.limit(bytes,globalCap)}
+            pacer.limit(bytes,taskCap)
+        } else if(taskCap>0)pacer.limit(bytes,taskCap)
+        else if(globalCap>0)globalPacer.limit(bytes,globalCap)
+    }
+    suspend fun download(t:Transfer)=coroutineScope {
+        val pacer=Pacer()
+        val dir=Transfers.directory(t.id)
+        val probeNetwork=selectedNetwork(t)
+        val probe=httpConnection(t,probeNetwork,"bytes=0-0")
+        val total:Long
+        val validator:String
+        val resumable:Boolean
+        try{
+            val status=probe.responseCode
+            checkHttpNetwork(t,probeNetwork)
+            total=HttpPlanPhase4.probeTotal(status,probe.getHeaderField("Content-Range"),probe.contentLengthLong)
+            if(status!=416){
+                validateDownloadResponse(probe,t.name)
+                val original=runCatching{URL(t.url).path.substringAfterLast('/')}.getOrDefault("")
+                if(t.name=="download"||t.name==original||!t.name.contains('.')){
+                    val suggested=ResponseIdentity.suggestedName(probe.getHeaderField("Content-Disposition"),probe.url,probe.contentType)
+                    Transfers.update(t.id){current->current.copy(name=LibraryRules.uniqueName(suggested){candidate->Transfers.tasks.value.any{it.id!=t.id&&it.name.equals(candidate,true)&&it.state!="Cancelled"}})}
+                }
+            }
+            val tag=probe.getHeaderField("ETag").orEmpty()
+            resumable=HttpPlanPhase4.supportsResume(status,tag,total)
+            validator=if(resumable)tag else ""
+        }finally{probe.disconnect()}
+        val checkpoint=File(dir,"layout")
+        val oldLayout=checkpoint.takeIf{it.isFile&&it.length()<=4096}?.readText()
+        val count=HttpPlanPhase4.count(total,validator,resumable,t.connections,oldLayout)
+        val layout=HttpPlanPhase4.layout(total,validator,count)
+        val segments=HttpPlanPhase4.segments(total,count,resumable)
+        fun remove(file:File){if(file.exists())require(file.delete()){"Cannot clear temporary download file"}}
+        val result=File(dir,"completed.bin")
+        val temp=File(dir,"merged.tmp")
+        remove(temp);remove(result)
+        if(!resumable||oldLayout!=layout){
+            dir.listFiles()?.filter{it.name.startsWith("part-")}?.forEach(::remove)
+            checkpoint.writeText(layout)
+        }
+        val offsets=segments.mapIndexed{i,segment->
+            val part=File(dir,"part-$i")
+            val expected=if(resumable)segment.length else total
+            if(expected>=0&&part.length()>expected)remove(part)
+            part.length()
+        }
+        val initial=offsets.sum()
+        val reserve=ExtraPrefs.int(context,"storage_reserve",128,0,32768).toLong()*1048576
+        val available=android.os.StatFs(dir.path).availableBytes
+        require(available>=reserve&&available-reserve>=HttpPlanPhase4.storageNeeded(total,initial,count)){"Insufficient storage for file and temporary segments"}
+        Transfers.update(t.id){it.copy(total=total,validator=validator,bytes=initial,speed=0)}
+        val bytes=AtomicLong(initial)
+        val ticker=launch {
+            var previous=initial
+            while(isActive){
+                val started=android.os.SystemClock.elapsedRealtime()
+                delay(Performance023.profile(context).interval)
+                val now=bytes.get()
+                val elapsed=(android.os.SystemClock.elapsedRealtime()-started).coerceAtLeast(1)
+                val speed=HttpPlanPhase4.speed(previous,now,elapsed)
+                Stats025.sample(context,speed,elapsed)
+                Transfers.update(t.id,false){if(it.state=="Active")it.copy(bytes=now,speed=speed)else it}
+                previous=now;onProgress()
+            }
+        }
+        try{
+            segments.mapIndexed{i,segment->async(Dispatchers.IO){
+                val part=File(dir,"part-$i")
+                val expected=if(resumable)segment.length else total
+                var offset=offsets[i]
+                if(expected>=0&&offset==expected&&part.exists())return@async
+                var attempts=0
+                while(true){
+                    ensureActive()
+                    val network=selectedNetwork(t)
+                    var c:HttpURLConnection?=null
+                    try{
+                        val conn=httpConnection(t,network,if(resumable)"bytes=${segment.start+offset}-${segment.end}"else null,validator)
+                        c=conn
+                        val status=conn.responseCode
+                        checkHttpNetwork(t,network)
+                        if(status!=200&&status!=206)throw HttpStatusPhase4(status)
+                        validateDownloadResponse(conn,Transfers.tasks.value.firstOrNull{it.id==t.id}?.name?:t.name)
+                        require(if(resumable) status==206&&HttpPlanPhase4.matchesRange(conn.getHeaderField("Content-Range"),segment.start+offset,segment.end,total,conn.getHeaderField("ETag"),validator)else status==200){"Server response changed; retry to verify the file again"}
+                        conn.inputStream.use{input->RandomAccessFile(part,"rw").use{out->
+                            out.seek(offset)
+                            val buffer=ByteArray(65536)
+                            var storageCheck=Long.MIN_VALUE
+                            try{
+                                while(true){
+                                    ensureActive();checkHttpNetwork(t,network)
+                                    val latest=Transfers.tasks.value.firstOrNull{it.id==t.id}?:throw CancellationException()
+                                    val taskCap=latest.limit
+                                    val globalCap=AdvancedPrefs.global(context)
+                                    val n=input.read(buffer,0,HttpPlanPhase4.bufferSize(taskCap,globalCap))
+                                    if(n<0)break
+                                    require(expected<0||n.toLong()<=expected-offset){"Unexpected response length"}
+                                    paceHttp(pacer,n,taskCap,globalCap)
+                                    ensureActive();checkHttpNetwork(t,network)
+                                    val time=android.os.SystemClock.elapsedRealtime()
+                                    if(storageCheck==Long.MIN_VALUE||time-storageCheck>=1000){
+                                        require(android.os.StatFs(dir.path).availableBytes>=reserve+n){"Storage reserve reached"}
+                                        storageCheck=time
+                                    }
+                                    HttpBudget.record(context,n);Stats025.payload(context,n)
+                                    out.write(buffer,0,n);offset+=n;bytes.addAndGet(n.toLong())
+                                }
+                            }finally{out.fd.sync()}
+                        }}
+                        if(expected>=0&&offset!=expected)throw IncompleteHttpPhase4()
+                        break
+                    }catch(e:CancellationException){throw e}
+                    catch(e:Exception){
+                        if(e is NetworkWaitPhase4||!transferEligible(context,t))throw NetworkWaitPhase4("Waiting for an allowed network or charging condition")
+                        if(!HttpPlanPhase4.retryable(e)||++attempts>=ExtraPrefs.int(context,"retries",3,1,10))throw e
+                        if(!resumable){remove(part);bytes.addAndGet(-offset);offset=0}
+                        c?.disconnect();c=null
+                        delay(maxOf(HttpPlanPhase4.retryDelay(ExtraPrefs.int(context,"retry_delay",1,1,60),attempts),if(e is HttpStatusPhase4&&e.status==429)30000L else 0L))
+                    }finally{c?.disconnect()}
+                }
+            }}.awaitAll()
+            ticker.cancelAndJoin()
+            ensureActive()
+            if(Transfers.tasks.value.none{it.id==t.id&&it.state=="Active"})throw CancellationException()
+            if(count==1){
+                val part=File(dir,"part-0")
+                require(total<0||part.length()==total){"File size mismatch"}
+                require(part.renameTo(result)){"Cannot finalize file"}
+            }else{
+                require(android.os.StatFs(dir.path).availableBytes-reserve>=total){"Insufficient storage to merge segments"}
+                temp.outputStream().use{out->
+                    (0 until count).forEach{i->ensureActive();File(dir,"part-$i").inputStream().use{input->
+                        val buffer=ByteArray(65536)
+                        while(true){ensureActive();val n=input.read(buffer);if(n<0)break;out.write(buffer,0,n)}
+                    }}
+                    out.fd.sync()
+                }
+                require(temp.length()==total){"Merged file size mismatch"}
+                require(temp.renameTo(result)){"Cannot finalize file"}
+                (0 until count).forEach{File(dir,"part-$it").delete()}
+            }
+            Transfers.update(t.id){if(it.state=="Active")it.copy(bytes=result.length(),total=result.length(),speed=0)else it}
+        }finally{ticker.cancelAndJoin()}
+    }
