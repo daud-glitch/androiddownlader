@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DDownloader</title><link rel="stylesheet" href="mobile-popup.css"></head>
+<body><main>
+  <h1>DDownloader</h1>
+  <label class="toggle"><input id="offers" type="checkbox"><span>Offer DDownloader on direct file links</span></label>
+  <p class="hint" id="offer-status">Off by default. Turn on to choose DDownloader or Firefox when tapping an ordinary direct file link.</p>
+  <label for="link">File or page link</label>
+  <input type="url" id="link" maxlength="8192" placeholder="https://…">
+  <a id="open" class="primary" aria-disabled="true">Open DDownloader</a>
+  <button id="share" class="secondary">Share to DDownloader</button>
+  <button id="scan" class="secondary">Find direct file links on page</button>
+  <div id="files" aria-live="polite"></div>
+  <p id="status" role="status">Choose a file link. Confirm it in the Android app.</p>
+</main><script src="mobile-file-rules.js"></script><script src="mobile-popup.js"></script></body>
+</html>
