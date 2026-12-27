@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "DDownloader Mobile Integration",
+  "version": "1.0.2",
+  "description": "Share web links and directly available files with the DDownloader Android app.",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "action": {
+    "default_title": "DDownloader",
+    "default_popup": "popup.html"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "mobile-integration@ddownloader.tech",
+      "strict_min_version": "120.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "120.0"
+    }
+  },
+  "icons": {
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  }
+}
