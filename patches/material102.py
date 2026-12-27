@@ -6,6 +6,10 @@ from pathlib import Path
 import hashlib
 import shutil
 import re
+import sys
+
+production = sys.argv[1:] == ["--production"]
+assert not sys.argv[1:] or production, "Only --production is supported"
 
 root = next(Path("source").rglob("MainActivity.kt")).parent
 overlay = Path("patches/material102")
@@ -35,13 +39,16 @@ build=project/"app/build.gradle.kts"
 code=build.read_text()
 code,n=re.subn(r"versionCode\s*=\s*\d+","versionCode = 70",code,count=1);assert n==1
 code,n=re.subn(r'versionName\s*=\s*"[^"]+"','versionName = "1.0.2"',code,count=1);assert n==1
-# This is a side-by-side development APK, never a signed update to the installed public app.
+# Development builds still use a side-by-side identity; production preserves the public package and label.
 needle='buildTypes { getByName("release") { isMinifyEnabled = false } }'
 assert needle in code
-code=code.replace(needle,'buildTypes { getByName("debug") { applicationIdSuffix = ".dev" }; getByName("release") { isMinifyEnabled = false } }',1)
+if not production:
+    code=code.replace(needle,'buildTypes { getByName("debug") { applicationIdSuffix = ".dev" }; getByName("release") { isMinifyEnabled = false } }',1)
 build.write_text(code)
 manifest=project/"app/src/main/AndroidManifest.xml"
 content=manifest.read_text()
 assert 'android:label="DDownloader"' in content
-manifest.write_text(content.replace('android:label="DDownloader"','android:label="DDownloader Dev"',1))
-print("Material 3 / Connect 1.0.2 side-by-side development source ready")
+if not production:
+    manifest.write_text(content.replace('android:label="DDownloader"','android:label="DDownloader Dev"',1))
+assert 'applicationId = "tech.ddowloader.www"' in code
+print("Material 3 / Connect 1.0.2 "+("production source ready" if production else "side-by-side development source ready"))
