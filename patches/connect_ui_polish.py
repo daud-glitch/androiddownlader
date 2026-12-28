@@ -67,9 +67,21 @@ for p in [res/"values/styles.xml",res/"values-v31/styles.xml"]:
     assert s.count("@drawable/dd_splash_sprint2")==1
     s=s.replace("@drawable/dd_splash_sprint2","@drawable/dd_connect_splash").replace(">400</item>",">280</item>")
     # Light system bar icons were unreadable on the pale startup canvas.
-    s=s.replace('<item name="windowSplashScreenBackground">','<item name="android:windowLightStatusBar">true</item><item name="android:windowLightNavigationBar">true</item><item name="windowSplashScreenBackground">')
+    bar_items='<item name="android:windowLightStatusBar">true</item>'
+    if p.parent.name=="values-v31":
+        bar_items+='<item name="android:windowLightNavigationBar">true</item>'
+    s=s.replace('<item name="windowSplashScreenBackground">',bar_items+'<item name="windowSplashScreenBackground">')
     p.write_text(s)
     ET.parse(p)
+# Light navigation-bar appearance is only available from Android API 27.
+# Preserve Android 8.0 (API 26) support without suppressing lint.
+v27=res/"values-v27"
+v27.mkdir(exist_ok=True)
+p=v27/"styles.xml"
+assert not p.exists(),p
+base=(res/"values/styles.xml").read_text()
+p.write_text(base.replace('<item name="windowSplashScreenBackground">','<item name="android:windowLightNavigationBar">true</item><item name="windowSplashScreenBackground">'))
+ET.parse(p)
 for p in [res/"drawable/dd_connect_splash_art.xml",res/"drawable/dd_connect_splash.xml",res/"drawable-v31/dd_connect_splash.xml",res/"animator/dd_connect_splash_arrow.xml"]:
     ET.parse(p)
 shutil.copyfile("patches/ConnectUiPolishRules.kt",root/"ConnectUiPolishRules.kt")
