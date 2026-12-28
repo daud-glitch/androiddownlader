@@ -1,0 +1,3 @@
+# PC transfer control
+
+PC can pause/resume a selected upload or active addressed outgoing offer. Incoming chunks and finish reject a paused transfer; outgoing stream checks pause before further reads. Android reconciles the pause state in the authenticated live snapshot and may resume only an already user-started transfer after an observed PC pause clears. Network interruption or missed snapshot can require manual resume. Legacy broadcast offers have no PC pause control. Pauses are session-scoped, not durable across app restart. Physical QA and durable recovery remain pending. Version 1.0.2; no public release.
