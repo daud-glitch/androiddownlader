@@ -1,4 +1,4 @@
-name: Android Startup Polish QA
+name: Android Startup Repair QA
 on:
   push:
     branches: ['dev/connect-final-qa']
@@ -263,7 +263,7 @@ jobs:
         run: python3 patches/connect_queue_recovery.py
       - name: Apply final Android UI and branding
         run: python3 patches/connect_final_ui.py
-      - name: Apply branded startup and deferred notification permissions
+      - name: Apply branded startup overlay and notification settings
         run: python3 patches/branded_startup102.py
       - name: Use a separate QA app identity
         run: |
@@ -311,9 +311,9 @@ jobs:
           APK="$(find "$PROJECT/app/build/outputs/apk/debug" -name '*.apk' -print -quit)"
           test -n "$APK"
           mkdir -p qa-release
-          cp "$APK" qa-release/DDownloader-v1.0.2-Startup-Polish-QA.apk
-          "$BT/apksigner" verify --verbose --print-certs qa-release/DDownloader-v1.0.2-Startup-Polish-QA.apk
-          "$BT/aapt" dump badging qa-release/DDownloader-v1.0.2-Startup-Polish-QA.apk > qa-release/APK-INFO.txt
+          cp "$APK" qa-release/DDownloader-v1.0.2-Startup-Repair-QA.apk
+          "$BT/apksigner" verify --verbose --print-certs qa-release/DDownloader-v1.0.2-Startup-Repair-QA.apk
+          "$BT/aapt" dump badging qa-release/DDownloader-v1.0.2-Startup-Repair-QA.apk > qa-release/APK-INFO.txt
           grep -F "package: name='tech.ddowloader.www.connectqa' versionCode='70' versionName='1.0.2'" qa-release/APK-INFO.txt
           grep -Fx "application-label:'DDownloader QA'" qa-release/APK-INFO.txt
           git rev-parse HEAD > qa-release/SOURCE-COMMIT.txt
@@ -327,8 +327,8 @@ jobs:
           test "$GITHUB_REPOSITORY" = "daud-glitch/androiddownlader"
           test "$GITHUB_REF" = "refs/heads/dev/connect-final-qa"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          TAG="qa-android-1.0.2-startup-polish-${GITHUB_SHA:0:8}"
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "DDownloader Android Startup Polish QA" --notes "Private QA APK. Light-blue branded launch screen, notification prompt deferred until dashboard, transparent inset launcher logo. Prior Connect features retained. Physical device QA pending." qa-release/*
+          TAG="qa-android-1.0.2-startup-repair-${GITHUB_SHA:0:8}"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "DDownloader Android Startup Repair QA" --notes "Private QA APK. One branded startup overlay, matching native window, no automatic notification prompt, transparent inset launcher logo. Prior Connect features retained. Physical device QA pending." qa-release/*
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/ddm-browser-drafts.json"
           python3 - "$RUNNER_TEMP/ddm-browser-drafts.json" "$TAG" <<'PYVERIFY'
           import json,sys,pathlib,os
