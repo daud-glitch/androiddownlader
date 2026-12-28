@@ -1,0 +1,3 @@
+# Android queue recovery
+
+Private no-backup atomic journal keyed by paired PC fingerprint and device ID. After authenticated sync restores present, matching offers and validated partial stages with ETag, plus fully staged uploads within limits. Never stores credentials or offer URLs, never automatically starts transfers. Unstaged URI selections and lost/deleted/expired stages cannot be recovered. Windows incoming approval session is not persisted; reselect after PC restart if its transfer no longer exists. Explicit unpair clears state. Physical QA and abrupt-kill/finalization crash windows remain to be tested. Version 1.0.2; private QA only.
