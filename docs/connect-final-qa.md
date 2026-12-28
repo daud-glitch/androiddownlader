@@ -1,0 +1,3 @@
+# Connect final QA
+
+Windows restores its validated incoming queue from a private journal for up to 24 hours, but fresh local Allow receiving for the same authenticated paired device is required. The existing 15-minute active approval remains enforced. Pending parts use their on-disk length after restart. Explicit stop/unpair discards them. Android restores staged files and matching offers only, not unstaged selections. Both platforms use the new blue D mark; existing app theme unchanged. Android portrait QR capture and send/receive-specific pause controls. Public releases and extension store branding are untouched. Automated build/test and physical QA required; abrupt power-loss/finalization crash windows remain unverified.
