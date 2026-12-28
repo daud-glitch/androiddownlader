@@ -76,6 +76,7 @@ internal fun BrandedStartup102() {
         val safeInsets = WindowInsets.safeDrawing
         val safeHeight = maxHeight - with(density) { safeInsets.getTop(this).toDp() + safeInsets.getBottom(this).toDp() }
         val short = safeHeight < 560.dp
+        val wordmarkSize = if(maxWidth < 340.dp || short) 27.sp else 36.sp
         val logoSize = minOf(maxWidth * .54f, safeHeight * .30f, 236.dp).coerceAtLeast(64.dp)
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Column(
@@ -88,7 +89,7 @@ internal fun BrandedStartup102() {
                     withStyle(SpanStyle(color=brandBlue)){append("d")}
                     append("downloader")
                 }, fontWeight=FontWeight.ExtraBold, color=brandInk,
-                    fontSize=if(maxWidth < 340.dp || short) 27.sp else 36.sp,
+                    fontSize=wordmarkSize,
                     textAlign=TextAlign.Center, maxLines=1)
                 Spacer(Modifier.height(if(short) 4.dp else 10.dp))
                 Text("FAST  •  EASY  •  EVERYTHING", color=brandInk,
