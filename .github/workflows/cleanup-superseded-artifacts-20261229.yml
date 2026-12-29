@@ -1,0 +1,36 @@
+name: One-time redundant build artifact cleanup
+on:
+  push:
+    branches: ['maintenance/cleanup-old-debug-20261229']
+    paths: ['.github/workflows/cleanup-superseded-artifacts-20261229.yml']
+permissions:
+  actions: write
+jobs:
+  cleanup:
+    if: github.repository == 'daud-glitch/androiddownlader' && github.ref == 'refs/heads/maintenance/cleanup-old-debug-20261229' && github.event.head_commit.message == 'Remove selected superseded test and build artifacts'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate and delete only selected redundant artifacts
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json,os,subprocess
+          repo='daud-glitch/androiddownlader'
+          assert os.environ['GITHUB_REPOSITORY']==repo
+          approved=json.loads('''[[17376617398,"DDownloader-debug",35495795,50651847427,"dev/android-1.1-smart-download"],[17376397276,"DDownloader-debug",35489521,50651524566,"dev/android-1.1-smart-download"],[17376249851,"DDownloader-debug",35495789,50652650865,"dev/android-1.1-smart-download"],[17374748553,"DDownloader-debug",35443991,50648254356,"dev/android-1.1-smart-download"]]''')
+          protected=set([17377397189,17377297062,17376779584,17376763191,17376752286,17376607593,17376059093,17375351888,17086137117,17085924127])
+          assert not protected.intersection(row[0] for row in approved)
+          def api(path):
+              return json.loads(subprocess.check_output(['gh','api','repos/'+repo+'/'+path],text=True))
+          for aid,name,size,rid,branch in approved:
+              a=api('actions/artifacts/'+str(aid))
+              assert (a['id'],a['name'],a['size_in_bytes'],a['workflow_run']['id'],a['workflow_run']['head_branch'],a['expired'])==(aid,name,size,rid,branch,False)
+              assert api('actions/runs/'+str(rid))['status']=='completed'
+          for aid in protected:
+              assert api('actions/artifacts/'+str(aid))['id']==aid
+          for aid,name,size,rid,branch in approved:
+              subprocess.run(['gh','api','--method','DELETE','repos/'+repo+'/actions/artifacts/'+str(aid)],check=True)
+              print('DELETED',aid,name,size,flush=True)
+          print('CLEANUP_COMPLETE',len(approved),sum(row[2] for row in approved),flush=True)
