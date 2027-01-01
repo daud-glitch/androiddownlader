@@ -12,6 +12,13 @@ class SocialMedia104Test {
         assertNull(SocialMediaRules104.platform("http://instagram.com/reel/a/"))
         assertNull(SocialMediaRules104.platform("https://instagram.com:8080/reel/a/"))
     }
+    @Test fun queuePairRoundTrip(){
+        val video="https://video.twimg.com/video.mp4?token=abc"
+        val audio="https://video.twimg.com/audio.m4a?token=a+b"
+        assertEquals(video to audio,SocialMediaRules104.split(SocialMediaRules104.combine(video,audio)))
+        assertNull(SocialMediaRules104.split(video))
+        assertTrue(runCatching{SocialMediaRules104.combine(video,"https://evil.example/a")}.isFailure)
+    }
     @Test fun checksReturnedMedia(){
         assertTrue(SocialMediaRules104.mediaAllowed("https://video.twimg.com/ext/a.mp4"))
         assertFalse(SocialMediaRules104.mediaAllowed("https://twimg.com.evil.example/private"))

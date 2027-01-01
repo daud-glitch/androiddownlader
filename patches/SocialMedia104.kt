@@ -38,12 +38,24 @@ internal object SocialMediaRules104 {
         val h=host(url)?:return false
         return listOf("cdninstagram.com","fbcdn.net","twimg.com","tiktokcdn.com","tiktokv.com","tiktokcdn-us.com","ibytedtos.com","byteoversea.com").any{matches(h,it)}
     }
+    private const val marker="#ddm-social-audio="
+    fun combine(video:String,audio:String):String {
+        require(mediaAllowed(video)&&mediaAllowed(audio)&&!video.contains('#')&&!audio.contains('#'))
+        return video+marker+java.net.URLEncoder.encode(audio,"UTF-8")
+    }
+    fun split(url:String):Pair<String,String>? {
+        if(!url.contains(marker))return null
+        val video=url.substringBefore(marker)
+        val audio=java.net.URLDecoder.decode(url.substringAfter(marker),"UTF-8")
+        require(mediaAllowed(video)&&mediaAllowed(audio)&&!video.contains('#')&&!audio.contains('#'))
+        return video to audio
+    }
     fun filename(title:String,ext:String):String {
         val cleaned=title.replace(Regex("[^\\p{L}\\p{N} ._-]"),"_").trim(' ','.').take(95).ifBlank{"social-video"}
         return "$cleaned."+(if(ext=="webm")"webm" else "mp4")
     }
 }
-internal data class SocialChoice104(val url:String,val filename:String,val label:String)
+internal data class SocialChoice104(val url:String,val filename:String,val label:String,val audioUrl:String="")
 internal object SocialResolver104 {
     private val lock=Mutex()
     // No external resolver backend; no login cookies, impersonation, DRM, or audio-only extraction.
@@ -60,19 +72,34 @@ def resolve_public(url):
     if not info or info.get('_type') in ('playlist', 'multi_video') or info.get('is_live') or info.get('has_drm'):
         return '[]'
     candidates = []
+    audio = []
+    video = []
     for f in info.get('formats') or []:
         if f.get('has_drm') or f.get('protocol') != 'https':
             continue
-        if f.get('ext') not in ('mp4','webm') or f.get('vcodec') in ('none', None) or f.get('acodec') in ('none', None):
+        if f.get('ext') not in ('mp4','webm','m4a'):
             continue
         headers = f.get('http_headers') or {}
         if any(k.lower() in ('cookie','authorization') for k in headers):
             continue
         u = f.get('url')
-        if isinstance(u, str):
-            candidates.append({'url': u, 'title': str(info.get('title') or 'social-video')[:150],
-                               'ext': f['ext'], 'height': int(f.get('height') or 0),
-                               'tbr': float(f.get('tbr') or 0)})
+        if not isinstance(u, str):
+            continue
+        v, a = f.get('vcodec'), f.get('acodec')
+        item = {'url': u, 'title': str(info.get('title') or 'social-video')[:150],
+                'ext': f['ext'], 'height': int(f.get('height') or 0),
+                'tbr': float(f.get('tbr') or 0)}
+        if v not in ('none', None) and a not in ('none', None) and f['ext'] in ('mp4','webm'):
+            candidates.append(item)
+        elif v and v.startswith(('avc1','h264')) and a == 'none' and f['ext'] == 'mp4':
+            video.append(item)
+        elif v == 'none' and a and a.startswith(('mp4a','aac')) and f['ext'] in ('m4a','mp4'):
+            audio.append(item)
+    audio.sort(key=lambda f: f['tbr'], reverse=True)
+    if audio:
+        for v in video:
+            v['audio_url'] = audio[0]['url']
+            candidates.append(v)
     candidates.sort(key=lambda f: (f['height'], f['tbr']), reverse=True)
     return json.dumps(candidates[:60], ensure_ascii=False)
 """.trimIndent()
@@ -97,9 +124,10 @@ def resolve_public(url):
                 val link=f.optString("url")
                 val height=f.optInt("height")
                 val ext=f.optString("ext")
-                val label=(if(height>0) "$height"+"p" else "Original")+" · "+ext.uppercase(Locale.ROOT)
-                if(SocialMediaRules104.mediaAllowed(link)&&seen.add(label)){
-                    result.add(SocialChoice104(link,SocialMediaRules104.filename(f.optString("title"),ext),label))
+                val audio=f.optString("audio_url")
+                val label=(if(height>0) "$height"+"p" else "Original")+" · "+ext.uppercase(Locale.ROOT)+(if(audio.isNotBlank())" · merge" else "")
+                if(SocialMediaRules104.mediaAllowed(link)&&(audio.isBlank()||SocialMediaRules104.mediaAllowed(audio))&&seen.add(label)){
+                    result.add(SocialChoice104(link,SocialMediaRules104.filename(f.optString("title"),ext),label,audio))
                 }
             }
             result.take(8)
@@ -138,7 +166,7 @@ def resolve_public(url):
                 result.forEach{item->
                     OutlinedButton(enabled=consent&&!busy,onClick={onSelect(item)},modifier=Modifier.fillMaxWidth()){Text(item.label)}
                 }
-                if(result.isNotEmpty())Text("Start soon: social media links can expire. Separate audio/video streams are not supported in this test build.",style=MaterialTheme.typography.bodySmall)
+                if(result.isNotEmpty())Text("Start soon: social media links can expire. MP4 merge options combine H.264 video and AAC audio on device.",style=MaterialTheme.typography.bodySmall)
             }
         }
     }

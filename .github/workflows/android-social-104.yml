@@ -2,7 +2,7 @@ name: Android 1.0.4 social media development QA
 on:
   push:
     branches: ['dev/android-v1.0.4-social-media']
-    paths: ['.github/workflows/android-social-104.yml', 'patches/social104.py', 'patches/SocialMedia104.kt', 'patches/SocialMedia104Test.kt', 'patches/SocialMedia104-NOTICE.txt']
+    paths: ['.github/workflows/android-social-104.yml', 'patches/social104.py', 'patches/Social*104*', 'patches/NativeBrandSplashSocial104.kt']
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
   build:
     if: github.repository == 'daud-glitch/androiddownlader' && github.ref == 'refs/heads/dev/android-v1.0.4-social-media'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v5
         with:
@@ -287,6 +287,27 @@ jobs:
         run: |
           PROJECT="$(dirname "$(find source -name settings.gradle.kts -print -quit)")"
           python3 tests/qa_report_connect_recovery.py "$PROJECT" "$RUNNER_TEMP/RELEASE-REPORT.json"
+      - name: Generate private synthetic MP4 and AAC fixture
+        run: |
+          PROJECT="$(dirname "$(find source -name settings.gradle.kts -print -quit)")"
+          FIXTURE="$PROJECT/app/src/androidTest/assets"
+          mkdir -p "$FIXTURE"
+          command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y ffmpeg; }
+          ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=blue:s=160x120:r=15 -t 1 -c:v libx264 -pix_fmt yuv420p -an "$FIXTURE/fixture-video.mp4"
+          ffmpeg -hide_banner -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -t 1 -c:a aac -vn "$FIXTURE/fixture-audio.m4a"
+      - name: Enable emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android device smoke test (native MP4 merge)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: cd "$(dirname "$(find source -name settings.gradle.kts -print -quit)")" && gradle --no-daemon :app:connectedDebugAndroidTest --stacktrace
       - name: Upload side-by-side development APK and tests
         uses: actions/upload-artifact@v4
         with:
@@ -295,5 +316,6 @@ jobs:
             source/**/app/build/outputs/apk/debug/*.apk
             source/**/app/build/test-results/testDebugUnitTest/**
             source/**/app/build/reports/lint-results-*.*
+            source/**/app/build/outputs/androidTest-results/**
           if-no-files-found: error
           retention-days: 7

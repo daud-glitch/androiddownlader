@@ -1,0 +1,76 @@
+    // A merged social transfer uses the same durable worker and final completed.bin handoff.
+    private suspend fun downloadSocialPair(t:Transfer,video:String,audio:String)=coroutineScope {
+        val dir=Transfers.directory(t.id)
+        val files=listOf(File(dir,"social-video.tmp"),File(dir,"social-audio.tmp"))
+        val result=File(dir,"completed.bin")
+        val merged=File(dir,"social-merged.tmp")
+        (files+result+merged).forEach{if(it.exists())require(it.delete()){"Cannot reset temporary media"}}
+        val reserve=ExtraPrefs.int(context,"storage_reserve",128,0,32768).toLong()*1048576
+        val pacer=Pacer()
+        var bytes=0L
+        Transfers.update(t.id){it.copy(total=-1L,bytes=0L,speed=0)}
+        try {
+            for((index,initial) in listOf(video,audio).withIndex()){
+                val network=selectedNetwork(t)
+                var target=initial
+                var conn:HttpURLConnection?=null
+                try {
+                    for(attempt in 0..5){
+                        ensureActive();checkHttpNetwork(t,network)
+                        require(SocialMediaRules104.mediaAllowed(target)){"Unsupported media host"}
+                        val c=network.openConnection(URL(target)) as HttpURLConnection
+                        conn=c
+                        c.instanceFollowRedirects=false
+                        c.connectTimeout=15000;c.readTimeout=15000
+                        c.setRequestProperty("Accept-Encoding","identity")
+                        val status=c.responseCode
+                        if(status in listOf(301,302,303,307,308)){
+                            val next=c.getHeaderField("Location")?:error("Missing media redirect")
+                            target=URL(URL(target),next).toString()
+                            c.disconnect();conn=null
+                            continue
+                        }
+                        require(status==200){"Media link expired or unavailable (HTTP $status)"}
+                        break
+                    }
+                    val c=conn?:error("Too many media redirects")
+                    val type=c.contentType.orEmpty().substringBefore(';').lowercase()
+                    require(type.startsWith("video/")||type.startsWith("audio/")||type=="application/octet-stream"){"Unexpected media response"}
+                    val length=c.contentLengthLong
+                    if(length>=0)require(android.os.StatFs(dir.path).availableBytes-reserve>=length){"Insufficient storage"}
+                    var part=0L
+                    var previous=bytes
+                    var start=android.os.SystemClock.elapsedRealtime()
+                    c.inputStream.use{input->files[index].outputStream().use{output->
+                        val buffer=ByteArray(65536)
+                        while(true){
+                            ensureActive();checkHttpNetwork(t,network)
+                            val latest=Transfers.tasks.value.firstOrNull{it.id==t.id}?:throw CancellationException()
+                            val cap=latest.limit;val global=AdvancedPrefs.global(context)
+                            val n=input.read(buffer,0,HttpPlanPhase4.bufferSize(cap,global))
+                            if(n<0)break
+                            require(android.os.StatFs(dir.path).availableBytes-reserve>=n){"Storage reserve reached"}
+                            paceHttp(pacer,n,cap,global)
+                            ensureActive();checkHttpNetwork(t,network)
+                            HttpBudget.record(context,n);Stats025.payload(context,n)
+                            output.write(buffer,0,n);bytes+=n;part+=n
+                            val now=android.os.SystemClock.elapsedRealtime()
+                            if(now-start>=1000){
+                                val speed=HttpPlanPhase4.speed(previous,bytes,now-start)
+                                Transfers.update(t.id,false){if(it.state=="Active")it.copy(bytes=bytes,speed=speed)else it}
+                                previous=bytes;start=now;onProgress()
+                            }
+                        }
+                        output.fd.sync()
+                    }}
+                    require(part>0L&&(length<0||part==length)){"Incomplete media stream"}
+                }finally{conn?.disconnect()}
+            }
+            require(android.os.StatFs(dir.path).availableBytes-reserve>=bytes){"Insufficient storage for MP4 merge"}
+            Transfers.update(t.id){it.copy(speed=0)}
+            SocialMux104.merge(files[0],files[1],merged){ensureActive();if(Transfers.tasks.value.none{it.id==t.id&&it.state=="Active"})throw CancellationException()}
+            ensureActive()
+            require(merged.renameTo(result)){"Cannot finalize merged media"}
+            Transfers.update(t.id){if(it.state=="Active")it.copy(bytes=result.length(),total=result.length(),speed=0)else it}
+        }finally{(files+merged).forEach{it.delete()}}
+    }
