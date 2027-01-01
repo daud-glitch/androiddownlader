@@ -26,8 +26,10 @@ internal object SocialMux104 {
             }
             val vf=select(v,"video/avc")
             val af=select(a,"audio/mp4a-latm")
-            require(v.sampleTime>=0&&a.sampleTime>=0){"Empty media stream"}
-            val origin=minOf(v.sampleTime,a.sampleTime)
+            // A valid AAC priming packet can have a negative PTS (e.g. -23220 us).
+            // sampleTrackIndex, not the timestamp, is MediaExtractor's end-of-stream sentinel.
+            require(v.sampleTrackIndex>=0&&a.sampleTrackIndex>=0){"Empty media stream"}
+            val origin=minOf(0L,v.sampleTime,a.sampleTime)
             val m=MediaMuxer(out.path,MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             mux=m
             if(vf.containsKey(MediaFormat.KEY_ROTATION)){
@@ -40,9 +42,9 @@ internal object SocialMux104 {
             val buffer=ByteBuffer.allocateDirect(max)
             val info=MediaCodec.BufferInfo()
             var frames=0L;var samples=0L
-            while(v.sampleTime>=0||a.sampleTime>=0){
+            while(v.sampleTrackIndex>=0||a.sampleTrackIndex>=0){
                 check()
-                val isVideo=a.sampleTime<0||(v.sampleTime>=0&&v.sampleTime<=a.sampleTime)
+                val isVideo=a.sampleTrackIndex<0||(v.sampleTrackIndex>=0&&v.sampleTime<=a.sampleTime)
                 val e=if(isVideo)v else a
                 val track=if(isVideo)vi else ai
                 // Encrypted tracks are never passed to the muxer.
@@ -51,7 +53,9 @@ internal object SocialMux104 {
                 buffer.clear()
                 val n=e.readSampleData(buffer,0)
                 require(n>0){"Failed to read media sample"}
-                info.set(0,n,e.sampleTime-origin,if((e.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC)!=0)MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                val pts=e.sampleTime-origin
+                require(pts>=0){"Unexpected media timestamp before stream origin"}
+                info.set(0,n,pts,if((e.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC)!=0)MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                 m.writeSampleData(track,buffer,info)
                 if(isVideo)frames++ else samples++
                 e.advance()

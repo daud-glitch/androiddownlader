@@ -63,6 +63,8 @@ internal object SocialResolver104 {
     private val script="""
 import json
 from yt_dlp import YoutubeDL
+def smoke_check():
+    return json.dumps({'ready': callable(YoutubeDL)})
 def resolve_public(url):
     opts = {'quiet': True, 'no_warnings': True, 'noplaylist': True,
             'skip_download': True, 'socket_timeout': 12, 'retries': 0,
@@ -106,14 +108,24 @@ def resolve_public(url):
     // Reflection avoids making the wrapper's internal Chaquopy compile dependencies part of the editor API.
     private fun call(obj:Any,name:String,vararg args:Any):Any? =
         obj.javaClass.getMethod("callAttr",String::class.java,arrayOf<Any>()::class.java).invoke(obj,name,args)
+    private fun prepare(c:Context):Any {
+        YtDlp.init(c.applicationContext)
+        val python=Class.forName("com.chaquo.python.Python").getMethod("getInstance").invoke(null)!!
+        val builtins=python.javaClass.getMethod("getBuiltins").invoke(python)!!
+        val globals=call(builtins,"dict")!!
+        call(builtins,"exec",script,globals)
+        return globals
+    }
+    suspend fun verifyRuntime(c:Context):Boolean = lock.withLock {
+        withContext(Dispatchers.IO){
+            val function=call(prepare(c),"get","smoke_check")!!
+            org.json.JSONObject(call(function,"__call__")?.toString().orEmpty()).getBoolean("ready")
+        }
+    }
     suspend fun resolve(c:Context,url:String):List<SocialChoice104> = lock.withLock {
         require(SocialMediaRules104.platform(url)!=null)
         withContext(Dispatchers.IO){
-            YtDlp.init(c.applicationContext)
-            val python=Class.forName("com.chaquo.python.Python").getMethod("getInstance").invoke(null)!!
-            val builtins=python.javaClass.getMethod("getBuiltins").invoke(python)!!
-            val globals=call(builtins,"dict")!!
-            call(builtins,"exec",script,globals)
+            val globals=prepare(c)
             val function=call(globals,"get","resolve_public")!!
             val raw=call(function,"__call__",url)?.toString().orEmpty()
             val arr=JSONArray(raw)
