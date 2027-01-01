@@ -1,0 +1,338 @@
+name: Android 1.0.3 Google Play AAB
+on:
+  push:
+    branches: ['release/android-play-v1.0.3']
+    paths: ['.github/workflows/android-play-103.yml', 'patches/play103.py', 'patches/PlayUpdates103.kt']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-play-103
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.repository == 'daud-glitch/androiddownlader' && github.ref == 'refs/heads/release/android-play-v1.0.3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: unzip -q DDownloader_v0.9.0_RC1.zip -d source
+      - name: Apply Kotlin compatibility fixes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root = next(Path('source').rglob('OfflineMedia.kt')).parent
+          p = root / 'OfflineMedia.kt'
+          s = p.read_text()
+          s = s.replace('import androidx.media3.exoplayer.offline.*', 'import androidx.media3.exoplayer.offline.*\nimport androidx.media3.exoplayer.offline.DownloadManager')
+          p.write_text(s)
+          p = root / 'TorrentService.kt'
+          s = p.read_text()
+          assert 'ti.infoHashV1()' in s
+          p.write_text(s.replace('ti.infoHashV1()', 'ti.infoHash()'))
+          p = next(Path('source').rglob('app/build.gradle.kts'))
+          s = p.read_text()
+          import re
+          s, n = re.subn(r'(defaultConfig\s*\{)', r'\1\n        externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_shared") } };\n        ', s, count=1)
+          assert n == 1
+          p.write_text(s)
+          PY
+      - name: Apply v0.9.1 interface upgrade
+        run: python3 patches/ui091.py
+      - name: Apply v0.9.2 settings upgrade
+        run: |
+          python3 patches/settings092.py
+          cp patches/ExtraPrefs.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/ExtraPrefs.kt"
+      - name: Apply v0.9.3 download editor
+        run: |
+          python3 patches/editor093.py
+          cp patches/AdvancedDownloadEditor.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/AdvancedDownloadEditor.kt"
+      - name: Apply v0.9.4 browser upgrade
+        run: |
+          python3 patches/browser094.py
+          cp patches/BrowserOptions.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/BrowserOptions.kt"
+      - name: Apply v0.9.5 torrent and library upgrade
+        run: python3 patches/torrentfile095.py
+      - name: Apply v0.9.6 appearance upgrade
+        run: |
+          python3 patches/appearance096.py
+          cp patches/AppearanceOptions.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/AppearanceOptions.kt"
+      - name: Apply 1.0 candidate branding
+        run: python3 patches/branding100.py
+      - name: Apply v0.9.7 settings navigation
+        run: python3 patches/settings097.py
+      - name: Apply v0.9.8 download upgrade
+        run: |
+          python3 patches/download098.py
+          cp patches/DownloadInspection.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/DownloadInspection.kt"
+      - name: Apply v0.9.8 completion patch
+        run: |
+          python3 patches/download0981.py
+          cp patches/HttpBudget.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/HttpBudget.kt"
+      - name: Apply v0.9.8.2 destination and recovery
+        run: |
+          python3 patches/download0982.py
+          cp patches/DestinationPrefs.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/DestinationPrefs.kt"
+      - name: Apply v0.9.9 browser and media upgrade
+        run: |
+          python3 patches/browser099.py
+          cp patches/BrowserExtended.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/BrowserExtended.kt"
+      - name: Apply v0.9.9.1 media completion
+        run: |
+          python3 patches/browser0991.py
+          cp patches/MediaDefaults.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/MediaDefaults.kt"
+      - name: Apply v0.9.10 torrent and storage upgrade
+        run: |
+          python3 patches/torrentstorage0910.py
+          cp patches/StorageTools.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/StorageTools.kt"
+      - name: Apply v0.9.10.1 torrent completion
+        run: |
+          python3 patches/torrentstorage09101.py
+          cp patches/TorrentFolderDetails.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/TorrentFolderDetails.kt"
+      - name: Apply v0.9.11 notification scheduler player upgrade
+        run: |
+          python3 patches/phase0911.py
+          cp patches/PlayerScheduleAlerts.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/PlayerScheduleAlerts.kt"
+      - name: Apply v0.9.11.1 completion
+        run: |
+          python3 patches/phase09111.py
+          cp patches/TransferActions.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/TransferActions.kt"
+      - name: Apply v0.9.12 backup and privacy upgrade
+        run: |
+          python3 patches/phase0912.py
+          cp patches/SettingsArchive.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/SettingsArchive.kt"
+      - name: Apply v0.9.13 UI and branding upgrade
+        run: |
+          python3 patches/phase0913.py
+          cp patches/UiOptions.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/UiOptions.kt"
+      - name: Apply v0.9.13.1 adaptive layout
+        run: python3 patches/phase09131.py
+      - name: Apply original logo resources
+        run: python3 patches/original_brand.py
+      - name: Apply v0.9.14 performance changes
+        run: python3 patches/performance0914.py
+      - name: Apply v0.9.15 lightweight redesign
+        run: |
+          python3 patches/phase0915.py
+          cp patches/CompactPremium.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/CompactPremium.kt"
+      - name: Apply v0.9.15.1 response detection
+        run: |
+          python3 patches/phase09151.py
+          cp patches/ResponseIdentity.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/ResponseIdentity.kt"
+      - name: Apply v0.9.15.2 smart link detection
+        run: |
+          python3 patches/phase09152.py
+          cp patches/SmartLinks.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/SmartLinks.kt"
+      - name: Apply v0.9.15.3 premium download cards
+        run: |
+          python3 patches/phase09153.py
+          cp patches/PremiumCardActions.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/PremiumCardActions.kt"
+      - name: Apply v0.9.15.4 premium navigation drawer
+        run: |
+          python3 patches/phase09154.py
+          cp patches/PremiumDrawer.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/PremiumDrawer.kt"
+      - name: Apply v0.9.15.5 premium settings
+        run: |
+          python3 patches/phase09155.py
+          cp patches/PremiumSettings.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/PremiumSettings.kt"
+      - name: Apply v0.9.15.6 performance optimization
+        run: python3 patches/phase09156.py
+      - name: Apply v0.9.16 regression tests
+        run: python3 patches/phase0916.py
+      - name: Apply v0.9.17 adaptive dashboard
+        run: |
+          python3 patches/phase0917.py
+          cp patches/Dashboard017.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Dashboard017.kt"
+      - name: Apply v0.9.18 smart download bottom sheet
+        run: python3 patches/phase0918.py
+      - name: Apply v0.9.19 advanced appearance
+        run: |
+          python3 patches/phase0919.py
+          cp patches/AdvancedStyle019.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/AdvancedStyle019.kt"
+      - name: Apply v0.9.20 modern browser UI
+        run: |
+          python3 patches/phase0920.py
+          cp patches/Browser020.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Browser020.kt"
+      - name: Apply v0.9.21 premium file manager
+        run: |
+          python3 patches/phase0921.py
+          cp patches/Library021.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Library021.kt"
+      - name: Apply v0.9.22 gesture and bulk actions
+        run: |
+          python3 patches/phase0922.py
+          cp patches/Bulk022.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Bulk022.kt"
+      - name: Apply v0.9.23 performance profiles
+        run: |
+          python3 patches/phase0923.py
+          cp patches/Performance023.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Performance023.kt"
+      - name: Apply v0.9.24 widgets and notifications
+        run: |
+          python3 patches/phase0924.py
+          cp patches/WidgetNotification024.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/WidgetNotification024.kt"
+      - name: Apply v0.9.25 download statistics
+        run: |
+          python3 patches/phase0925.py
+          cp patches/Stats025.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Stats025.kt"
+      - name: Apply v0.9.26 settings UX and accessibility
+        run: |
+          python3 patches/phase0926.py
+          cp patches/SettingsUX026.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/SettingsUX026.kt"
+      - name: Apply v0.9.27 intelligent settings
+        run: |
+          python3 patches/phase0927.py
+          cp patches/SettingsUX027.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/SettingsUX027.kt"
+      - name: Apply v0.9.28 interaction polish
+        run: |
+          python3 patches/phase0928.py
+          cp patches/Polish028.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Polish028.kt"
+      - name: Apply v0.9.29 release hardening
+        run: python3 patches/phase0929.py
+      - name: Apply v0.9.29.1 link and filename fixes
+        run: python3 patches/phase09291.py
+      - name: Apply v0.9.29.2 compact download editor
+        run: python3 patches/phase09292.py
+      - name: Apply v0.9.30 classic interface
+        run: |
+          python3 patches/phase0930.py
+          cp patches/Classic030.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Classic030.kt"
+      - name: Apply v0.9.30.1 organized settings
+        run: |
+          python3 patches/phase09301.py
+          cp patches/SettingsMenu031.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/SettingsMenu031.kt"
+      - name: Apply v0.9.30.2 startup splash
+        run: python3 patches/phase09302.py
+      - name: Apply v0.9.30.3 startup and drawer fixes
+        run: |
+          python3 patches/phase09303.py
+          cp patches/Startup032.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/Startup032.kt"
+      - name: Apply v0.9.33 remote connect
+        run: |
+          python3 patches/phase0931.py
+          cp patches/RemoteConnect031.kt "$(dirname "$(find source -name MainActivity.kt -print -quit)")/RemoteConnect031.kt"
+      - name: Apply v1.0.1 UX polish
+        run: python3 patches/phase0932.py
+      - name: Apply startup update prompt
+        run: python3 patches/phase0933.py
+      - name: Apply tested 1.0.2 overlay with original public app identity
+        run: python3 patches/material102.py --production
+      - name: Apply browser share receiver
+        run: python3 patches/browser_share102.py
+      - name: Apply Phase 1 link processing and confirmation
+        run: python3 patches/browser_intake_phase1.py
+      - name: Apply Phase 2 Android app handoff
+        run: python3 patches/browser_link_phase2.py
+      - name: Apply Phase 3 built-in browser improvements
+        run: |
+          python3 patches/browser_phase3.py
+          node tests/browser_visible_links_phase3.mjs
+      - name: Apply Phase 4 HTTP engine and speed profiles
+        run: python3 patches/http_engine_phase4.py
+      - name: Apply Phase 5 dashboard, files and settings navigation
+        run: python3 patches/ui_phase5.py
+      - name: Apply Phase 6 Connect file queue and reconnect
+        run: python3 patches/connect_phase6.py
+      - name: Apply Phase 7 safety and performance fixes
+        run: python3 patches/final_phase7.py
+      - name: Apply Polish Sprint 1 handoff preferences and receive optimization
+        run: python3 patches/polish_sprint1.py
+      - name: Apply Polish Sprint 2 UI and native splash
+        run: python3 patches/polish_sprint2.py
+      - name: Apply Polish Sprint 3 performance diagnostics and reliability
+        run: python3 patches/polish_sprint3.py
+      - name: Apply Connect reliability phase 1
+        run: python3 patches/connect_reliability_phase1.py
+      - name: Apply Connect reliability phase 2
+        run: python3 patches/connect_reliability_phase2.py
+      - name: Apply Connect reliability phase 3
+        run: python3 patches/connect_reliability_phase3.py
+      - name: Apply Android navigation and launch polish
+        run: python3 patches/connect_ui_polish.py
+      - name: Apply recipient progress
+        run: python3 patches/connect_queue_progress.py
+      - name: Apply PC transfer controls
+        run: python3 patches/connect_transfer_control.py
+      - name: Apply Android queue recovery
+        run: python3 patches/connect_queue_recovery.py
+      - name: Apply final Android UI and branding
+        run: python3 patches/connect_final_ui.py
+      - name: Apply independent native splash artwork
+        run: python3 patches/native_brand_splash102.py
+      - name: Apply Android app fixes 1.0.3
+        run: python3 patches/app_fixes103.py
+      - name: Apply Google Play distribution overlay
+        run: python3 patches/play103.py
+      - name: Verify controlled HTTP fixture
+        run: python3 tests/test_http_fixture.py
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install required Android SDK packages
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" 'platforms;android-35' 'platforms;android-36' 'build-tools;35.0.0' 'ndk;27.0.12077973' 'cmake;3.22.1'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: |
+          cd "$(dirname "$(find source -name settings.gradle.kts -print -quit)")"
+          gradle --no-daemon :app:testDebugUnitTest :app:lintRelease --stacktrace
+      - name: Verify prior Connect regression suite
+        run: |
+          PROJECT="$(dirname "$(find source -name settings.gradle.kts -print -quit)")"
+          python3 tests/qa_report_connect_recovery.py "$PROJECT" "$RUNNER_TEMP/RELEASE-REPORT.json"
+      - name: Build and sign Google Play App Bundle
+        env:
+          KEYSTORE_B64: ${{ secrets.DD_RELEASE_KEYSTORE }}
+          STORE_PASS: ${{ secrets.DD_RELEASE_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.DD_RELEASE_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.DD_RELEASE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_B64:?Missing original Android release key}"
+          : "${STORE_PASS:?Missing Android store password}"
+          : "${KEY_PASS:?Missing Android key password}"
+          : "${KEY_ALIAS:?Missing Android key alias}"
+          umask 077
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEY_FILE"
+          PROJECT="$(dirname "$(find source -name settings.gradle.kts -print -quit)")"
+          (cd "$PROJECT"; gradle --no-daemon :app:bundleRelease --stacktrace)
+          mkdir -p play-release
+          BUNDLE="$(find "$PROJECT/app/build/outputs/bundle/release" -name '*.aab' -print -quit)"
+          test -s "$BUNDLE"
+          OUT=play-release/DDownloader-v1.0.3-Play.aab
+          jarsigner -keystore "$KEY_FILE" -storepass:env STORE_PASS -keypass:env KEY_PASS -signedjar "$OUT" "$BUNDLE" "$KEY_ALIAS"
+          jarsigner -verify "$OUT" | tee play-release/SIGNATURE.txt
+          grep -F 'jar verified.' play-release/SIGNATURE.txt
+          keytool -printcert -jarfile "$OUT" >> play-release/SIGNATURE.txt
+          grep -i '31:99:67:47:1B:B7:3A:C8:C5:F4:CC:3E:BA:63:92:4E:6C:91:36:57:1B:B6:E1:16:CC:6F:F5:92:A1:99:C9:19' play-release/SIGNATURE.txt
+          unzip -t "$OUT"
+          curl --fail --location --retry 3 --max-time 120 -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$OUT"
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$OUT" --module=base > play-release/MANIFEST.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          r=E.parse("play-release/MANIFEST.xml").getroot()
+          a="{http://schemas.android.com/apk/res/android}"
+          assert r.get("package")=="tech.ddowloader.www"
+          assert r.get(a+"versionCode")=="72"
+          assert r.get(a+"versionName")=="1.0.3"
+          assert int(r.find("uses-sdk").get(a+"targetSdkVersion"))>=36
+          assert not any(x.get(a+"name")=="android.permission.REQUEST_INSTALL_PACKAGES" for x in r if x.tag.startswith("uses-permission"))
+          PY
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump config --bundle="$OUT" > play-release/BUNDLE-CONFIG.txt
+          git rev-parse HEAD > play-release/SOURCE-COMMIT.txt
+          (cd play-release; sha256sum *.aab > SHA256SUMS.txt; sha256sum -c SHA256SUMS.txt)
+      - name: Upload signed Google Play AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: DDownloader-v1.0.3-Play-AAB
+          path: play-release/
+          if-no-files-found: error
+          retention-days: 14
